@@ -16,12 +16,11 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build for tvOS Simulator
+      - name: Build and test on tvOS Simulator
         run: >
           xcodebuild
           -project FCLive.xcodeproj
-          -target FCLive
-          -sdk appletvsimulator
-          -configuration Debug
+          -scheme FCLive
+          -destination 'platform=tvOS Simulator,name=Apple TV'
           CODE_SIGNING_ALLOWED=NO
-          build
+          test

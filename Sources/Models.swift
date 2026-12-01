@@ -50,16 +50,24 @@ enum Sport: String, CaseIterable, Identifiable, Codable {
 
 struct School: Identifiable, Hashable, Codable {
     let id: String          // short key, e.g. "mtech"
-    let name: String        // "Montana Tech"
-    let nickname: String    // "Orediggers"
-    let abbreviation: String // "MTECH"
-    let colorHex: String    // primary color
-    let secondaryHex: String
-    let youtubeChannel: String? // streaming home
+    var name: String        // "Montana Tech"
+    var nickname: String    // "Orediggers"
+    var abbreviation: String // "MTECH"
+    var colorHex: String    // primary color
+    var secondaryHex: String
+    var youtubeChannel: String? // streaming home
+    var logoPath: String? = nil   // fcsports.org logo image path (live data)
 
     var initials: String {
         let words = name.split(separator: " ")
         return words.prefix(2).compactMap { $0.first.map(String.init) }.joined()
+    }
+
+    var logoURL: URL? {
+        guard var path = logoPath, !path.isEmpty else { return nil }
+        if path.hasPrefix("http") { return URL(string: path) }
+        path = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
+        return URL(string: "https://fcsports.org" + path)
     }
 }
 

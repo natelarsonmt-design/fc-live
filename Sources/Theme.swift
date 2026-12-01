@@ -61,13 +61,29 @@ struct SchoolBadge: View {
                 )
             Circle()
                 .strokeBorder(Color.white.opacity(0.25), lineWidth: max(1, size / 36))
-            Text(school.abbreviation.prefix(4))
-                .font(.system(size: size * 0.27, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
-                .minimumScaleFactor(0.5)
-                .padding(.horizontal, size * 0.1)
+            if let logo = school.logoURL {
+                AsyncImage(url: logo) { phase in
+                    if let image = phase.image {
+                        image.resizable()
+                            .scaledToFit()
+                            .padding(size * 0.14)
+                    } else {
+                        monogram
+                    }
+                }
+            } else {
+                monogram
+            }
         }
         .frame(width: size, height: size)
+    }
+
+    private var monogram: some View {
+        Text(school.abbreviation.prefix(4))
+            .font(.system(size: size * 0.27, weight: .heavy, design: .rounded))
+            .foregroundStyle(.white)
+            .minimumScaleFactor(0.5)
+            .padding(.horizontal, size * 0.1)
     }
 }
 

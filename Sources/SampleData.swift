@@ -22,10 +22,15 @@ enum SampleData {
     static let bellevue = School(id: "bell", name: "Bellevue", nickname: "Bruins", abbreviation: "BELL", colorHex: "46166B", secondaryHex: "9EA2A2", youtubeChannel: "https://www.youtube.com/@BellevueBruins/streams")
     static let bismarckState = School(id: "bsc", name: "Bismarck State", nickname: "Mystics", abbreviation: "BSC", colorHex: "F4633A", secondaryHex: "0B1220", youtubeChannel: nil)
 
+    static let southernOregon = School(id: "sou", name: "Southern Oregon", nickname: "Raiders", abbreviation: "SOU", colorHex: "9D2235", secondaryHex: "0B1220", youtubeChannel: nil)
+    static let arizonaChristian = School(id: "acu", name: "Arizona Christian", nickname: "Firestorm", abbreviation: "ACU", colorHex: "8B0E04", secondaryHex: "F2B01E", youtubeChannel: nil)
+    static let simpson = School(id: "simpson", name: "Simpson", nickname: "Red Hawks", abbreviation: "SIMP", colorHex: "A6192E", secondaryHex: "0B1220", youtubeChannel: nil)
+
     static let schools: [School] = [
-        bellevue, bismarckState, carroll, collegeOfIdaho, dakotaState,
-        dickinsonState, easternOregon, mayvilleState, montanaTech,
-        montanaWestern, msuNorthern, providence, rockyMountain, valleyCity,
+        arizonaChristian, bellevue, bismarckState, carroll, collegeOfIdaho,
+        dakotaState, dickinsonState, easternOregon, mayvilleState, montanaTech,
+        montanaWestern, msuNorthern, providence, rockyMountain, simpson,
+        southernOregon, valleyCity,
     ]
 
     // MARK: Dates (relative to "now" so the demo always looks alive)

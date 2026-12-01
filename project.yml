@@ -26,3 +26,23 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.fcsports.fclive
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+  FCLiveTests:
+    type: bundle.unit-test
+    platform: tvOS
+    sources:
+      - path: Tests/FeedParsingTests.swift
+      - path: Tests/Fixtures
+        buildPhase: resources
+    dependencies:
+      - target: FCLive
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.fcsports.fclive.tests
+schemes:
+  FCLive:
+    build:
+      targets:
+        FCLive: all
+    test:
+      targets:
+        - FCLiveTests

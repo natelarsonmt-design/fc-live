@@ -11,7 +11,7 @@ final class AppModel: ObservableObject {
     @Published var lastRefreshed: Date?
     @Published var usingLiveData = false
 
-    let schools = SampleData.schools
+    @Published var schools: [School] = SampleData.schools
 
     var liveGames: [Game] { games.filter { $0.status == .live } }
     var upcoming: [Game] {
@@ -40,15 +40,53 @@ final class AppModel: ObservableObject {
 
     // MARK: Live refresh
 
-    /// Pull fresh news from fcsports.org's story archive RSS. Schedule and
-    /// standings parsing lands next — the feeds exist (calendar.aspx exposes
-    /// RSS/ICS per sport); sample data remains the fallback throughout.
+    /// Pull everything live from fcsports.org: the calendar JSON service
+    /// (games, scores, video + stats links, school colors/logos), per-sport
+    /// standings tables, and the news RSS. Sample data remains the fallback
+    /// whenever the network or a feed lets us down.
     func refresh() async {
-        if let items = try? await FCSportsAPI.fetchNews(), !items.isEmpty {
+        let newsFetch = Task { try await FCSportsAPI.fetchNews() }
+
+        if let feed = try? await FCSportsAPI.fetchCalendar() {
+            let mapped = FeedMapper.mapCatalog(feed, base: schools)
+            if !mapped.games.isEmpty {
+                schools = mapped.schools
+                games = mapped.games
+                usingLiveData = true
+                await refreshStandings(for: Set(mapped.games.map(\.sport)))
+            }
+        }
+
+        if let items = try? await newsFetch.value, !items.isEmpty {
             news = items
-            usingLiveData = true
         }
         lastRefreshed = Date()
+    }
+
+    private func refreshStandings(for sports: Set<Sport>) async {
+        var tables: [StandingsTable] = []
+        for sport in Sport.allCases where sports.contains(sport) {
+            guard let html = try? await FCSportsAPI.fetchStandingsHTML(sport: sport),
+                  let table = StandingsParser.parse(html: html, sport: sport, schools: schools)
+            else { continue }
+            tables.append(table)
+        }
+        guard !tables.isEmpty else { return }
+        standings = tables
+
+        // Carry national ranks from the standings onto scoreboard rows.
+        var ranks: [String: Int] = [:]  // "sport|schoolID" → rank
+        for table in tables {
+            for row in table.rows {
+                if let rank = row.rank { ranks["\(table.sport.rawValue)|\(row.school.id)"] = rank }
+            }
+        }
+        games = games.map { game in
+            var g = game
+            g.home.rank = ranks["\(g.sport.rawValue)|\(g.home.school.id)"]
+            g.away.rank = ranks["\(g.sport.rawValue)|\(g.away.school.id)"]
+            return g
+        }
     }
 }
 
@@ -57,15 +95,51 @@ final class AppModel: ObservableObject {
 enum FCSportsAPI {
     static let base = URL(string: "https://fcsports.org")!
 
-    /// News via the site's RSS archive (PrestoSports standard).
-    static func fetchNews() async throws -> [NewsItem] {
-        let url = base.appending(path: "rss.aspx")
+    private static func fetch(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url)
-        request.timeoutInterval = 10
+        request.timeoutInterval = 12
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw URLError(.badServerResponse)
         }
+        return data
+    }
+
+    /// All games for every sport and school: two weeks back, four weeks out.
+    /// Note the service quirk: `school_id` must be literal 0, never empty.
+    static func fetchCalendar(now: Date = Date()) async throws -> [FeedGame] {
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.dateFormat = "yyyy-MM-dd"
+        day.timeZone = TimeZone(identifier: "America/Denver")
+        let start = day.string(from: now.addingTimeInterval(-14 * 86400))
+        let end = day.string(from: now.addingTimeInterval(28 * 86400))
+
+        var components = URLComponents(url: base.appending(path: "services/responsive-calendar.ashx"),
+                                       resolvingAgainstBaseURL: false)!
+        components.queryItems = [
+            URLQueryItem(name: "start", value: start),
+            URLQueryItem(name: "end", value: "\(end) 23:59:59"),
+            URLQueryItem(name: "sport_id", value: "0"),
+            URLQueryItem(name: "school_id", value: "0"),
+        ]
+        let data = try await fetch(components.url!)
+        return try JSONDecoder().decode([FeedGame].self, from: data)
+    }
+
+    /// Conference standings page for one sport (HTML, parsed by StandingsParser).
+    static func fetchStandingsHTML(sport: Sport) async throws -> String {
+        guard let path = sport.calendarPath else { throw URLError(.unsupportedURL) }
+        var components = URLComponents(url: base.appending(path: "standings.aspx"),
+                                       resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "path", value: path)]
+        let data = try await fetch(components.url!)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// News via the site's RSS archive (PrestoSports standard).
+    static func fetchNews() async throws -> [NewsItem] {
+        let data = try await fetch(base.appending(path: "rss.aspx"))
         return RSSParser.parse(data: data)
     }
 }

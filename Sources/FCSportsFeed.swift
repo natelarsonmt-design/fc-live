@@ -1,0 +1,385 @@
+import Foundation
+
+// MARK: - fcsports.org calendar feed models
+//
+// GET https://fcsports.org/services/responsive-calendar.ashx
+//     ?start=yyyy-MM-dd&end=yyyy-MM-dd HH:mm:ss&sport_id=0&school_id=0
+// returns an array of school-centric game rows: every row is one Frontier
+// school's view of a game. Conference matchups therefore appear twice
+// (home + away copies, linked by opp_game_id) and are deduplicated here.
+
+struct FeedGame: Decodable {
+    let id: Int
+    let date: String?
+    let dateUTC: String?
+    let time: String?
+    let location: String?
+    let locationIndicator: String?   // "H" | "A" | "N"
+    let isConference: Bool?
+    let sport: FeedSport?
+    let school: FeedSchool?
+    let opponent: FeedSchool?
+    let result: FeedResult?
+    let media: FeedMedia?
+    let oppGameID: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case id, date, time, location, sport, school, opponent, result, media
+        case dateUTC = "date_utc"
+        case locationIndicator = "location_indicator"
+        case isConference = "is_conference"
+        case oppGameID = "opp_game_id"
+    }
+}
+
+struct FeedSport: Decodable {
+    let shortname: String?
+    let title: String?
+}
+
+struct FeedSchool: Decodable {
+    let id: Int?
+    let title: String?
+    let abbreviation: String?
+    let mascot: String?
+    let primaryBackground: String?
+    let youtubeUsername: String?
+    let image: FeedImage?
+    let record: FeedRecord?
+    let memberType: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, abbreviation, mascot, image, record
+        case primaryBackground = "primary_background"
+        case youtubeUsername = "youtube_username"
+        case memberType = "member_type"
+    }
+}
+
+struct FeedImage: Decodable {
+    let url: String?
+}
+
+struct FeedRecord: Decodable {
+    let wins: FlexInt?
+    let losses: FlexInt?
+    let ties: FlexInt?
+}
+
+struct FeedResult: Decodable {
+    let status: String?
+    let teamScore: FlexInt?
+    let opponentScore: FlexInt?
+    let boxscore: FeedLink?
+
+    enum CodingKeys: String, CodingKey {
+        case status, boxscore
+        case teamScore = "team_score"
+        case opponentScore = "opponent_score"
+    }
+}
+
+struct FeedLink: Decodable {
+    let title: String?
+    let url: String?
+}
+
+struct FeedMedia: Decodable {
+    let tv: String?
+    let video: FeedLink?
+    let stats: FeedLink?
+}
+
+/// Decodes an Int that the feed may serialize as a number, a string, or null.
+struct FlexInt: Decodable {
+    let value: Int?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let i = try? container.decode(Int.self) {
+            value = i
+        } else if let s = try? container.decode(String.self) {
+            value = Int(s.trimmingCharacters(in: .whitespaces))
+        } else {
+            value = nil
+        }
+    }
+}
+
+// MARK: - Feed → app model mapping
+
+enum FeedMapper {
+
+    /// fcsports.org school_id → FC Live school id (SampleData).
+    static let memberSchoolIDs: [Int: String] = [
+        1: "cofi", 2: "carroll", 3: "umw", 4: "uprov", 6: "rocky",
+        7: "eou", 8: "mtech", 9: "sou", 11: "msun", 13: "acu",
+        14: "bell", 15: "dakst", 16: "bsc", 17: "dsu", 18: "msu",
+        19: "vcsu", 20: "simpson",
+    ]
+
+    static func sport(fromShortname shortname: String?) -> Sport? {
+        switch shortname {
+        case "football": return .football
+        case "mbball": return .mensBasketball
+        case "wbball": return .womensBasketball
+        case "wvball": return .volleyball
+        case "baseball": return .baseball
+        case "softball": return .softball
+        default: return nil
+        }
+    }
+
+    /// How long after tipoff a game without a posted score counts as live.
+    static func liveWindow(for sport: Sport) -> TimeInterval {
+        switch sport {
+        case .football: return 4 * 3600
+        case .baseball, .softball: return 3.5 * 3600
+        default: return 2.75 * 3600
+        }
+    }
+
+    private static let utcFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        f.timeZone = TimeZone(identifier: "UTC")
+        return f
+    }()
+
+    private static let mountainFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        f.timeZone = TimeZone(identifier: "America/Denver")
+        return f
+    }()
+
+    static func date(of row: FeedGame) -> Date? {
+        if let utc = row.dateUTC, let d = utcFormatter.date(from: utc) { return d }
+        if let local = row.date, let d = mountainFormatter.date(from: local) { return d }
+        return nil
+    }
+
+    /// Maps the raw feed into enriched schools + deduplicated games.
+    static func mapCatalog(
+        _ feed: [FeedGame],
+        base: [School],
+        now: Date = Date()
+    ) -> (schools: [School], games: [Game]) {
+        var byID = Dictionary(uniqueKeysWithValues: base.map { ($0.id, $0) })
+
+        // Pass 1: enrich member schools with live colors, logos, records.
+        for row in feed {
+            guard let fs = row.school, let presto = fs.id else { continue }
+            let appID = memberSchoolIDs[presto] ?? "fc\(presto)"
+            var school = byID[appID] ?? School(
+                id: appID,
+                name: fs.title ?? "School \(presto)",
+                nickname: fs.mascot ?? "",
+                abbreviation: fs.abbreviation ?? Self.abbreviation(for: fs.title ?? "FC"),
+                colorHex: "4FA3E3",
+                secondaryHex: "FFFFFF",
+                youtubeChannel: fs.youtubeUsername.map { "https://www.youtube.com/@\($0)/streams" }
+            )
+            if let hex = fs.primaryBackground?.trimmingCharacters(in: CharacterSet(charactersIn: "# ")),
+               hex.count == 6 {
+                school.colorHex = hex
+            }
+            if let logo = fs.image?.url, !logo.isEmpty {
+                school.logoPath = logo
+            }
+            byID[appID] = school
+        }
+
+        var schools = base.map { byID[$0.id] ?? $0 }
+        for (_, school) in byID where !schools.contains(where: { $0.id == school.id }) {
+            schools.append(school)
+        }
+        schools.sort { $0.name < $1.name }
+        let byPresto = Dictionary(uniqueKeysWithValues:
+            memberSchoolIDs.compactMap { presto, appID in byID[appID].map { (presto, $0) } })
+
+        // Pass 2: map rows to games, preferring the home school's copy of
+        // conference matchups and dropping the mirror row.
+        var seen = Set<String>()
+        var games: [Game] = []
+        let ordered = feed.sorted { a, b in
+            (a.locationIndicator == "H" ? 0 : 1) < (b.locationIndicator == "H" ? 0 : 1)
+        }
+
+        for row in ordered {
+            guard let sport = sport(fromShortname: row.sport?.shortname),
+                  let date = date(of: row),
+                  let fs = row.school, let presto = fs.id,
+                  let schoolSide = byPresto[presto]
+            else { continue }
+
+            // Dedup conference pairs: same sport + date + unordered school pair.
+            if let oppPresto = row.opponent?.id, oppPresto != 0 {
+                let key = "\(sport.rawValue)|\(Int(date.timeIntervalSince1970))|\(min(presto, oppPresto))-\(max(presto, oppPresto))"
+                guard seen.insert(key).inserted else { continue }
+            }
+
+            let opponent: School
+            if let oppPresto = row.opponent?.id, let member = byPresto[oppPresto] {
+                opponent = member
+            } else {
+                let title = (row.opponent?.title ?? "Opponent").trimmingCharacters(in: .whitespaces)
+                opponent = School(
+                    id: "opp-" + title.lowercased().replacingOccurrences(of: " ", with: "-"),
+                    name: title,
+                    nickname: row.opponent?.mascot ?? "",
+                    abbreviation: abbreviation(for: title),
+                    colorHex: "3D4759",
+                    secondaryHex: "9EA2A2",
+                    youtubeChannel: nil
+                )
+            }
+
+            let schoolScore = row.result?.teamScore?.value
+            let oppScore = row.result?.opponentScore?.value
+
+            let status: GameStatus
+            if schoolScore != nil || oppScore != nil {
+                status = .finished
+            } else if date <= now, now <= date.addingTimeInterval(liveWindow(for: sport)) {
+                status = .live
+            } else if date > now {
+                status = .upcoming
+            } else {
+                continue // long past with no result: canceled or never reported
+            }
+
+            let record = fs.record.flatMap { r -> String? in
+                guard let w = r.wins?.value, let l = r.losses?.value else { return nil }
+                if let t = r.ties?.value, t > 0 { return "\(w)-\(l)-\(t)" }
+                return "\(w)-\(l)"
+            }
+
+            let schoolTeam = GameTeamSide(school: schoolSide, score: schoolScore, record: record, rank: nil)
+            let oppTeam = GameTeamSide(school: opponent, score: oppScore, record: nil, rank: nil)
+            let schoolIsHome = row.locationIndicator == "H"
+
+            let videoURL = cleanURL(row.media?.video?.url)
+            let liveStats = cleanURL(row.media?.stats?.url)
+            let boxscore = cleanURL(row.result?.boxscore?.url)
+
+            games.append(Game(
+                id: "fc-\(row.id)",
+                sport: sport,
+                home: schoolIsHome ? schoolTeam : oppTeam,
+                away: schoolIsHome ? oppTeam : schoolTeam,
+                date: date,
+                status: status,
+                period: status == .live ? "In Progress" : (status == .finished ? "Final" : nil),
+                venue: row.location,
+                videoURL: videoURL,
+                hlsURL: nil,
+                statsURL: status == .finished ? (boxscore ?? liveStats) : liveStats,
+                isConference: row.isConference ?? false
+            ))
+        }
+
+        games.sort { $0.date < $1.date }
+        return (schools, games)
+    }
+
+    static func abbreviation(for title: String) -> String {
+        let words = title.split(separator: " ").filter { $0.first?.isLetter == true }
+        if words.count >= 2 {
+            return words.prefix(4).compactMap { $0.first.map(String.init) }.joined().uppercased()
+        }
+        return String(title.prefix(4)).uppercased()
+    }
+
+    static func cleanURL(_ raw: String?) -> URL? {
+        guard var s = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
+        if s.hasPrefix("/") { s = "https://fcsports.org" + s }
+        guard let url = URL(string: s), let scheme = url.scheme, scheme.hasPrefix("http") else { return nil }
+        return url
+    }
+}
+
+// MARK: - Standings (parsed from standings.aspx HTML tables)
+
+enum StandingsParser {
+
+    /// Parses a PrestoSports `sidearm-standings-table` page. The mobile
+    /// (`hide-on-large`) cells are School, CONF, OVERALL in that order.
+    static func parse(html: String, sport: Sport, schools: [School], season fallbackSeason: String = "2026-27") -> StandingsTable? {
+        let season = firstMatch(in: html, pattern: "<caption[^>]*>\\s*(\\S+)") ?? fallbackSeason
+
+        guard let bodyStart = html.range(of: "<tbody>"),
+              let bodyEnd = html.range(of: "</tbody>", range: bodyStart.upperBound..<html.endIndex)
+        else { return nil }
+        let body = String(html[bodyStart.upperBound..<bodyEnd.lowerBound])
+
+        var rows: [StandingRow] = []
+        for chunk in body.components(separatedBy: "<tr") where chunk.contains("schedule.aspx") {
+            let cells = matches(in: chunk, pattern: "<td class=\"hide-on-large\"[^>]*>(.*?)</td>")
+            guard cells.count >= 3 else { continue }
+
+            let schoolCell = cells[0]
+            let rank = firstMatch(in: schoolCell, pattern: "\\(#(\\d+)\\)").flatMap(Int.init)
+            var name = stripTags(schoolCell)
+            name = name.replacingOccurrences(of: "\\s*\\(#\\d+\\)", with: "", options: .regularExpression)
+            let clinched = name.contains("✻") || name.hasSuffix("*")
+            name = name.replacingOccurrences(of: "✻", with: "")
+                .replacingOccurrences(of: "*", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+
+            let school = schools.first {
+                $0.name.compare(name, options: .caseInsensitive) == .orderedSame
+            } ?? School(
+                id: "st-" + name.lowercased().replacingOccurrences(of: " ", with: "-"),
+                name: name,
+                nickname: "",
+                abbreviation: FeedMapper.abbreviation(for: name),
+                colorHex: "3D4759",
+                secondaryHex: "9EA2A2",
+                youtubeChannel: nil
+            )
+
+            rows.append(StandingRow(
+                school: school,
+                division: "",
+                conferenceRecord: stripTags(cells[1]),
+                overallRecord: stripTags(cells[2]),
+                rank: rank,
+                clinched: clinched
+            ))
+        }
+
+        guard !rows.isEmpty else { return nil }
+        return StandingsTable(sport: sport, season: season, rows: rows)
+    }
+
+    // MARK: tiny regex helpers
+
+    private static func firstMatch(in text: String, pattern: String) -> String? {
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
+              let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              m.numberOfRanges > 1,
+              let r = Range(m.range(at: 1), in: text)
+        else { return nil }
+        return String(text[r])
+    }
+
+    private static func matches(in text: String, pattern: String) -> [String] {
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return [] }
+        return re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { m in
+            guard m.numberOfRanges > 1, let r = Range(m.range(at: 1), in: text) else { return nil }
+            return String(text[r])
+        }
+    }
+
+    private static func stripTags(_ html: String) -> String {
+        html.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
