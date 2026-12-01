@@ -24,3 +24,9 @@ jobs:
           -destination 'platform=tvOS Simulator,name=Apple TV'
           CODE_SIGNING_ALLOWED=NO
           test
+
+      - name: Export generated Xcode project
+        uses: actions/upload-artifact@v4
+        with:
+          name: FCLive-xcodeproj
+          path: FCLive.xcodeproj
