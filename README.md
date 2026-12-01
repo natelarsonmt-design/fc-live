@@ -5,26 +5,32 @@ standings, and news, pulling from fcsports.org. UI modeled on the Plex
 Apple TV app (floating sidebar, hero screen, poster rows) with ESPN-style
 sports behavior.
 
-## Building (on a Mac)
+## Building (on any Mac — including a cloud Mac)
 
-Written on Windows; the Xcode project is generated on the Mac:
+`FCLive.xcodeproj` is committed, so no tooling is needed:
 
 ```bash
-# one-time setup
-brew install xcodegen
-
-cd "FC Live AppleTV/FCLive"
-xcodegen                 # generates FCLive.xcodeproj
-open FCLive.xcodeproj    # then pick the Apple TV simulator and Run (⌘R)
+git clone https://github.com/natelarsonmt-design/fc-live.git
+open fc-live/FCLive.xcodeproj    # pick an Apple TV simulator and Run (⌘R)
 ```
+
+If the Apple TV simulator is missing, install it via Xcode ▸ Settings ▸
+Platforms (tvOS) — on a managed cloud Mac (MacinCloud), ask their support
+to add the tvOS platform if the download needs admin rights.
 
 No third-party dependencies — plain SwiftUI + AVKit, tvOS 17+.
 
-### Without XcodeGen
+### Regenerating the project
 
-Create a new tvOS App project in Xcode named `FCLive`, delete its template
-source files, and drag the `Sources` folder in (check "Copy items if
-needed" off, add to the FCLive target).
+The project file is generated from `project.yml`. After adding or removing
+source files, regenerate and commit it:
+
+```bash
+brew install xcodegen   # one-time
+xcodegen                # rewrites FCLive.xcodeproj
+```
+
+(CI also exports a fresh `FCLive-xcodeproj` artifact on every push.)
 
 ## Structure
 
