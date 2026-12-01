@@ -1,0 +1,28 @@
+# XcodeGen project definition — run `xcodegen` in this folder on the Mac
+# to produce FCLive.xcodeproj (see README.md).
+name: FCLive
+options:
+  bundleIdPrefix: org.fcsports
+  deploymentTarget:
+    tvOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "3"
+targets:
+  FCLive:
+    type: application
+    platform: tvOS
+    sources:
+      - Sources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: FC Live
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.fcsports.fclive
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
