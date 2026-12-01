@@ -104,6 +104,55 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertEqual(tech.rank, 6)
     }
 
+    // MARK: Box score HTML
+
+    private func loadBoxScore() throws -> BoxScore {
+        let html = String(decoding: try fixture("boxscore-wbball", "html"), as: UTF8.self)
+        return try XCTUnwrap(BoxscoreParser.parse(html: html))
+    }
+
+    func testBoxScoreTeamTotals() throws {
+        let box = try loadBoxScore()
+        XCTAssertEqual(box.teams.map(\.name), ["Valley City State", "Mayville State"])
+
+        let vcsu = try XCTUnwrap(box.team(matching: "Valley City State"))
+        XCTAssertEqual(vcsu.values["FG"], "25-59")
+        XCTAssertEqual(vcsu.values["PTS"], "69")
+        XCTAssertNil(vcsu.values["MIN"], "per-player bookkeeping should be filtered")
+
+        let mayville = try XCTUnwrap(box.team(matching: "Mayville State"))
+        XCTAssertEqual(mayville.values["REB"], "36")
+        XCTAssertEqual(mayville.values["PTS"], "58")
+    }
+
+    func testBoxScoreTopScorers() throws {
+        let box = try loadBoxScore()
+        XCTAssertEqual(box.teams[0].topScorer, "Liz Lukken — 23 PTS, 3 REB")
+        XCTAssertTrue(box.teams[1].topScorer?.contains("Misti Zempel") == true)
+    }
+
+    func testBoxScoreLineScore() throws {
+        let box = try loadBoxScore()
+        XCTAssertEqual(box.periodHeaders, ["1", "2", "3", "4"])
+        XCTAssertEqual(box.lineRows.count, 2)
+        XCTAssertEqual(box.lineRows[0].name, "Valley City State")
+        XCTAssertEqual(box.lineRows[0].periods, ["9", "23", "16", "21"])
+        XCTAssertEqual(box.lineRows[0].total, "69")
+        XCTAssertEqual(box.lineRows[1].total, "58")
+    }
+
+    func testBoxScoreStatLines() throws {
+        let box = try loadBoxScore()
+        let lines = box.statLines(awayName: "Valley City State", homeName: "Mayville State")
+        XCTAssertFalse(lines.isEmpty)
+        let points = try XCTUnwrap(lines.first { $0.label == "Points" })
+        XCTAssertEqual(points.away, "69")
+        XCTAssertEqual(points.home, "58")
+        let rebounds = try XCTUnwrap(lines.first { $0.label == "Rebounds" })
+        XCTAssertEqual(rebounds.away, "28")
+        XCTAssertEqual(rebounds.home, "36")
+    }
+
     // MARK: News RSS
 
     func testNewsRSSParses() throws {

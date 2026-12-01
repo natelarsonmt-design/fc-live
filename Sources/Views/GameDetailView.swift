@@ -4,6 +4,7 @@ struct GameDetailView: View {
     let game: Game
     @EnvironmentObject private var model: AppModel
     @State private var showPlayer = false
+    @State private var box: BoxScore?
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -25,6 +26,14 @@ struct GameDetailView: View {
         )
         .fullScreenCover(isPresented: $showPlayer) {
             PlayerView(game: game)
+        }
+        .task(id: game.id) {
+            guard game.status != .upcoming,
+                  let url = game.statsURL,
+                  url.host?.contains("fcsports.org") == true,
+                  url.path.contains("boxscore")
+            else { return }
+            box = try? await FCSportsAPI.fetchBoxScore(from: url)
         }
     }
 
@@ -128,39 +137,115 @@ struct GameDetailView: View {
 
     // MARK: stats
 
+    /// Real box score when fcsports.org has one; sample numbers in demo mode.
+    private var statLines: [StatLine] {
+        if let box {
+            let lines = box.statLines(awayName: game.away.school.name,
+                                      homeName: game.home.school.name)
+            if !lines.isEmpty { return lines }
+        }
+        return model.usingLiveData ? [] : SampleData.liveStats
+    }
+
+    @ViewBuilder
     private var statsSection: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Team Stats")
+            if let box, !box.lineRows.isEmpty {
+                lineScoreCard(box)
+            }
+
+            let lines = statLines
+            if !lines.isEmpty {
+                Text("Team Stats")
+                    .font(.system(size: 32, weight: .bold))
+
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(game.away.school.abbreviation)
+                            .frame(width: 220, alignment: .leading)
+                        Spacer()
+                        Text(game.home.school.abbreviation)
+                            .frame(width: 220, alignment: .trailing)
+                    }
+                    .font(.system(size: 21, weight: .heavy))
+                    .foregroundStyle(FCTheme.gold)
+                    .padding(.horizontal, 30)
+                    .padding(.vertical, 16)
+
+                    ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+                        HStack {
+                            Text(line.away)
+                                .frame(width: 220, alignment: .leading)
+                                .monospacedDigit()
+                            Spacer()
+                            Text(line.label)
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.75))
+                            Spacer()
+                            Text(line.home)
+                                .frame(width: 220, alignment: .trailing)
+                                .monospacedDigit()
+                        }
+                        .font(.system(size: 22, weight: .medium))
+                        .padding(.horizontal, 30)
+                        .padding(.vertical, 14)
+                        .background(index.isMultiple(of: 2) ? Color.white.opacity(0.05) : .clear)
+                    }
+                }
+                .background(FCTheme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 18))
+
+                if box == nil && !model.usingLiveData {
+                    Text("Demo box score — live numbers load from fcsports.org for real games.")
+                        .font(.system(size: 17))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+            }
+
+            if let box { leadersRow(box) }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func lineScoreCard(_ box: BoxScore) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Score by Period")
                 .font(.system(size: 32, weight: .bold))
 
             VStack(spacing: 0) {
-                HStack {
-                    Text(game.away.school.abbreviation)
-                        .frame(width: 220, alignment: .leading)
-                    Spacer()
-                    Text(game.home.school.abbreviation)
-                        .frame(width: 220, alignment: .trailing)
+                HStack(spacing: 0) {
+                    Text("")
+                        .frame(width: 320, alignment: .leading)
+                    ForEach(box.periodHeaders, id: \.self) { h in
+                        Text(h)
+                            .frame(width: 90, alignment: .trailing)
+                    }
+                    Text("T")
+                        .frame(width: 110, alignment: .trailing)
+                    Spacer(minLength: 0)
                 }
-                .font(.system(size: 21, weight: .heavy))
+                .font(.system(size: 20, weight: .heavy))
                 .foregroundStyle(FCTheme.gold)
                 .padding(.horizontal, 30)
-                .padding(.vertical, 16)
+                .padding(.vertical, 14)
 
-                ForEach(Array(SampleData.liveStats.enumerated()), id: \.element.id) { index, line in
-                    HStack {
-                        Text(line.away)
-                            .frame(width: 220, alignment: .leading)
-                            .monospacedDigit()
-                        Spacer()
-                        Text(line.label)
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.75))
-                        Spacer()
-                        Text(line.home)
-                            .frame(width: 220, alignment: .trailing)
-                            .monospacedDigit()
+                ForEach(Array(box.lineRows.enumerated()), id: \.element) { index, row in
+                    HStack(spacing: 0) {
+                        Text(row.name)
+                            .font(.system(size: 22, weight: .semibold))
+                            .lineLimit(1)
+                            .frame(width: 320, alignment: .leading)
+                        ForEach(Array(row.periods.enumerated()), id: \.offset) { _, p in
+                            Text(p)
+                                .frame(width: 90, alignment: .trailing)
+                        }
+                        Text(row.total)
+                            .fontWeight(.black)
+                            .frame(width: 110, alignment: .trailing)
+                        Spacer(minLength: 0)
                     }
                     .font(.system(size: 22, weight: .medium))
+                    .monospacedDigit()
                     .padding(.horizontal, 30)
                     .padding(.vertical, 14)
                     .background(index.isMultiple(of: 2) ? Color.white.opacity(0.05) : .clear)
@@ -168,14 +253,36 @@ struct GameDetailView: View {
             }
             .background(FCTheme.surface)
             .clipShape(RoundedRectangle(cornerRadius: 18))
+        }
+    }
 
-            if game.statsURL != nil {
-                Text("Demo box score — live numbers wire up to the PrestoSports feed for this game.")
-                    .font(.system(size: 17))
-                    .foregroundStyle(.white.opacity(0.6))
+    @ViewBuilder
+    private func leadersRow(_ box: BoxScore) -> some View {
+        let pairs: [(School, String)] = [game.away.school, game.home.school].compactMap { school in
+            box.team(matching: school.name)?.topScorer.map { (school, $0) }
+        }
+        if !pairs.isEmpty {
+            HStack(spacing: 24) {
+                ForEach(pairs.indices, id: \.self) { i in
+                    let (school, leader) = pairs[i]
+                    HStack(spacing: 14) {
+                        SchoolBadge(school: school, size: 52)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Top scorer")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(FCTheme.textSecondary)
+                            Text(leader)
+                                .font(.system(size: 20, weight: .bold))
+                        }
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 14)
+                    .background(FCTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                }
+                Spacer(minLength: 0)
             }
         }
-        .foregroundStyle(.white)
     }
 
     // MARK: info
