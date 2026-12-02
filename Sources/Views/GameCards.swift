@@ -111,7 +111,10 @@ struct GameCard: View {
         switch game.status {
         case .live: return game.period ?? "Live"
         case .finished: return "Final · \(game.date.formatted(.dateTime.month(.abbreviated).day()))"
-        case .upcoming: return game.date.formatted(.dateTime.weekday(.wide).hour().minute())
+        case .upcoming:
+            let day = game.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+            let time = game.date.formatted(.dateTime.hour().minute())
+            return "\(day) · \(time)"
         }
     }
 }

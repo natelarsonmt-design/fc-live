@@ -53,6 +53,33 @@ struct SchoolBadge: View {
     var size: CGFloat = 72
 
     var body: some View {
+        Group {
+            if let logo = school.logoURL {
+                AsyncImage(url: logo) { phase in
+                    if let image = phase.image {
+                        // Logos are drawn for light backgrounds (several are
+                        // dark marks), so they sit on a white disc with a
+                        // school-color ring.
+                        ZStack {
+                            Circle().fill(Color.white)
+                            image.resizable()
+                                .scaledToFit()
+                                .padding(size * 0.15)
+                            Circle().strokeBorder(school.color.opacity(0.9),
+                                                  lineWidth: max(2, size / 26))
+                        }
+                    } else {
+                        monogramBadge
+                    }
+                }
+            } else {
+                monogramBadge
+            }
+        }
+        .frame(width: size, height: size)
+    }
+
+    private var monogramBadge: some View {
         ZStack {
             Circle()
                 .fill(
@@ -64,29 +91,12 @@ struct SchoolBadge: View {
                 )
             Circle()
                 .strokeBorder(Color.white.opacity(0.25), lineWidth: max(1, size / 36))
-            if let logo = school.logoURL {
-                AsyncImage(url: logo) { phase in
-                    if let image = phase.image {
-                        image.resizable()
-                            .scaledToFit()
-                            .padding(size * 0.14)
-                    } else {
-                        monogram
-                    }
-                }
-            } else {
-                monogram
-            }
+            Text(school.abbreviation.prefix(4))
+                .font(.system(size: size * 0.27, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+                .minimumScaleFactor(0.5)
+                .padding(.horizontal, size * 0.1)
         }
-        .frame(width: size, height: size)
-    }
-
-    private var monogram: some View {
-        Text(school.abbreviation.prefix(4))
-            .font(.system(size: size * 0.27, weight: .heavy, design: .rounded))
-            .foregroundStyle(.white)
-            .minimumScaleFactor(0.5)
-            .padding(.horizontal, size * 0.1)
     }
 }
 
