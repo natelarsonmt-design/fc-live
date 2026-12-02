@@ -13,22 +13,36 @@ enum Destination: Hashable {
 
 struct RootView: View {
     @State private var destination: Destination = .home
-    @FocusState private var sidebarFocused: Bool
+
+    private enum FocusArea: Hashable { case sidebar, content }
+    @FocusState private var focusArea: FocusArea?
+
+    private var sidebarFocused: Bool { focusArea == .sidebar }
 
     var body: some View {
         ZStack(alignment: .leading) {
+            // The expanded sidebar overlaps the content, which would trap
+            // focus in it: the engine finds no candidate strictly to the
+            // right. Making the content a focus section of its own keeps it
+            // reachable despite the overlap.
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.leading, 110) // room for the collapsed rail
                 .blur(radius: sidebarFocused ? 18 : 0)
                 .animation(.easeOut(duration: 0.2), value: sidebarFocused)
+                .focusSection()
+                .focused($focusArea, equals: .content)
 
             SidebarView(destination: $destination, expanded: sidebarFocused)
-                .focused($sidebarFocused)
                 .focusSection()
+                .focused($focusArea, equals: .sidebar)
                 .zIndex(1)
         }
         .background(FCTheme.background.ignoresSafeArea())
+        .onChange(of: destination) { _, _ in
+            // Picking a sidebar item hands focus to the page it opened.
+            focusArea = .content
+        }
     }
 
     @ViewBuilder
