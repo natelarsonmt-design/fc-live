@@ -57,29 +57,45 @@ struct SidebarView: View {
     // MARK: pieces
 
     private var header: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(LinearGradient(colors: [FCTheme.gold, FCTheme.gold.opacity(0.7)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .frame(width: 58, height: 58)
-                Text("FC")
-                    .font(.system(size: 24, weight: .black, design: .rounded))
-                    .foregroundStyle(FCTheme.background)
-            }
-            if expanded {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("FC LIVE")
-                        .font(.system(size: 26, weight: .heavy))
-                        .kerning(1)
-                    Text("Frontier Conference")
-                        .font(.system(size: 18))
-                        .foregroundStyle(FCTheme.textSecondary)
+        VStack(alignment: .leading, spacing: 12) {
+            // The conference wagon logo (light-background artwork, so it
+            // sits on a white card); the gold FC crest is the offline fallback.
+            AsyncImage(url: FCTheme.conferenceLogoURL) { phase in
+                if let image = phase.image {
+                    image
+                        .resizable()
+                        .scaledToFit()
+                        .padding(expanded ? 12 : 5)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: expanded ? 16 : 10)
+                                .fill(Color.white)
+                        )
+                } else {
+                    crest
                 }
-                .transition(.opacity)
+            }
+            .frame(width: expanded ? 200 : 64, height: expanded ? 136 : 44)
+
+            if expanded {
+                Text("FC LIVE")
+                    .font(.system(size: 26, weight: .heavy))
+                    .kerning(1)
+                    .transition(.opacity)
             }
         }
         .padding(.leading, 6)
+    }
+
+    private var crest: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(LinearGradient(colors: [FCTheme.gold, FCTheme.gold.opacity(0.7)],
+                                     startPoint: .top, endPoint: .bottom))
+            Text("FC")
+                .font(.system(size: expanded ? 34 : 20, weight: .black, design: .rounded))
+                .foregroundStyle(FCTheme.background)
+        }
     }
 
     private func sectionLabel(_ text: String) -> some View {

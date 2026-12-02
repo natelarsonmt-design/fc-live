@@ -4,6 +4,9 @@ import SwiftUI
 // Plex-style dark canvas with a Frontier Conference identity.
 
 enum FCTheme {
+    /// Official conference wagon logo (light-background artwork)
+    static let conferenceLogoURL = URL(string: "https://fcsports.org/images/logos/site/site.png")
+
     /// Deep navy canvas behind everything
     static let background = Color(hex: "0B1220")
     /// Frontier gold — accents, focus, live equalizer
