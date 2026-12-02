@@ -1,0 +1,5 @@
+{
+  "_readme": "In-app stream overrides. Put direct HLS (.m3u8) URLs here and running apps pick them up on their next refresh (within ~90s during live games) - no app update needed. 'games' keys are app game ids like 'fc-29813' and override everything. 'schools' keys are school ids (mtech, carroll, cofi, eou, rocky, umw, msun, uprov, dsu, dakst, msu, vcsu, bell, bsc, sou, acu, simpson) and apply to that school's HOME games. Example: \"schools\": { \"mtech\": \"https://stream.example.com/tech/master.m3u8\" }",
+  "schools": {},
+  "games": {}
+}

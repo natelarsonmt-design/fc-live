@@ -153,6 +153,40 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertEqual(rebounds.home, "36")
     }
 
+    // MARK: Stream map
+
+    func testStreamMapAppliesSchoolAndGameOverrides() throws {
+        let json = """
+        {
+          "_readme": "ignored",
+          "schools": { "mtech": "https://stream.example.com/tech/master.m3u8" },
+          "games": { "fc-2": "https://stream.example.com/special.m3u8" }
+        }
+        """
+        let map = try JSONDecoder().decode(StreamMap.self, from: Data(json.utf8))
+
+        let tech = SampleData.montanaTech
+        let carroll = SampleData.carroll
+        func game(_ id: String, home: School, away: School) -> Game {
+            Game(id: id, sport: .mensBasketball,
+                 home: GameTeamSide(school: home, score: nil, record: nil, rank: nil),
+                 away: GameTeamSide(school: away, score: nil, record: nil, rank: nil),
+                 date: fixtureNow, status: .live, period: nil, venue: nil,
+                 videoURL: nil, hlsURL: nil, statsURL: nil, isConference: true)
+        }
+
+        let games = map.apply(to: [
+            game("fc-1", home: tech, away: carroll),      // school match (home = mtech)
+            game("fc-2", home: carroll, away: tech),      // game override
+            game("fc-3", home: carroll, away: tech),      // no match
+        ])
+
+        XCTAssertEqual(games[0].hlsURL?.absoluteString, "https://stream.example.com/tech/master.m3u8")
+        XCTAssertEqual(games[1].hlsURL?.absoluteString, "https://stream.example.com/special.m3u8")
+        XCTAssertNil(games[2].hlsURL)
+        XCTAssertTrue(games[0].isWatchable)
+    }
+
     // MARK: News RSS
 
     func testNewsRSSParses() throws {

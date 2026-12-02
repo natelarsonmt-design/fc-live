@@ -57,6 +57,11 @@ final class AppModel: ObservableObject {
             }
         }
 
+        // In-app stream overrides: streams.json maps HLS URLs onto games.
+        if let map = try? await FCSportsAPI.fetchStreamMap() {
+            games = map.apply(to: games)
+        }
+
         if let items = try? await newsFetch.value, !items.isEmpty {
             news = items
         }
@@ -141,6 +146,15 @@ enum FCSportsAPI {
     static func fetchNews() async throws -> [NewsItem] {
         let data = try await fetch(base.appending(path: "rss.aspx"))
         return RSSParser.parse(data: data)
+    }
+
+    /// Direct-stream overrides, edited in the GitHub repo (streams.json).
+    static let streamMapURL =
+        URL(string: "https://raw.githubusercontent.com/natelarsonmt-design/fc-live/main/streams.json")!
+
+    static func fetchStreamMap() async throws -> StreamMap {
+        let data = try await fetch(streamMapURL)
+        return try JSONDecoder().decode(StreamMap.self, from: data)
     }
 }
 

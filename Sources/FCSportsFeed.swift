@@ -301,6 +301,32 @@ enum FeedMapper {
     }
 }
 
+// MARK: - Stream map (streams.json in the GitHub repo)
+//
+// Maps direct HLS URLs onto games so they play inside the app instead of
+// handing off to YouTube. "games" entries (keyed by app game id, e.g.
+// "fc-29813") override "schools" entries (keyed by school id, applied to
+// that school's HOME games). Edit streams.json on GitHub; running apps
+// pick it up on their next refresh — no app update needed.
+
+struct StreamMap: Decodable {
+    var schools: [String: String]?
+    var games: [String: String]?
+
+    func apply(to games: [Game]) -> [Game] {
+        games.map { game in
+            var g = game
+            let raw = self.games?[game.id] ?? schools?[game.home.school.id]
+            if let raw,
+               let url = URL(string: raw),
+               url.scheme?.hasPrefix("http") == true {
+                g.hlsURL = url
+            }
+            return g
+        }
+    }
+}
+
 // MARK: - Standings (parsed from standings.aspx HTML tables)
 
 enum StandingsParser {
