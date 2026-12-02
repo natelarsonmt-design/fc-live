@@ -39,6 +39,9 @@ struct RootView: View {
                 .zIndex(1)
         }
         .background(FCTheme.background.ignoresSafeArea())
+        // Launch focus goes to the page, not the sidebar, so the app opens
+        // onto the Home hero instead of the expanded sidebar.
+        .defaultFocus($focusArea, .content)
         .onChange(of: destination) { _, _ in
             // Picking a sidebar item hands focus to the page it opened.
             focusArea = .content
