@@ -7,6 +7,8 @@ enum Sport: String, CaseIterable, Identifiable, Codable {
     case mensBasketball = "Men's Basketball"
     case womensBasketball = "Women's Basketball"
     case volleyball = "Volleyball"
+    case mensSoccer = "Men's Soccer"
+    case womensSoccer = "Women's Soccer"
     case baseball = "Baseball"
     case softball = "Softball"
     case mensGolf = "Men's Golf"
@@ -21,6 +23,7 @@ enum Sport: String, CaseIterable, Identifiable, Codable {
         case .football: return "football.fill"
         case .mensBasketball, .womensBasketball: return "basketball.fill"
         case .volleyball: return "volleyball.fill"
+        case .mensSoccer, .womensSoccer: return "soccerball"
         case .baseball: return "baseball.fill"
         case .softball: return "figure.softball"
         case .mensGolf, .womensGolf: return "figure.golf"
@@ -29,13 +32,15 @@ enum Sport: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// fcsports.org calendar path for this sport
+    /// SIDEARM sport path (standings.aspx?path=…) on every conference site
     var calendarPath: String? {
         switch self {
         case .football: return "football"
         case .mensBasketball: return "mbball"
         case .womensBasketball: return "wbball"
         case .volleyball: return "wvball"
+        case .mensSoccer: return "msoc"
+        case .womensSoccer: return "wsoc"
         case .baseball: return "baseball"
         case .softball: return "softball"
         case .mensGolf: return "mgolf"
@@ -187,6 +192,7 @@ extension Sport {
         case .football: return 100
         case .mensBasketball, .womensBasketball: return 70
         case .volleyball: return 55
+        case .mensSoccer, .womensSoccer: return 50
         case .baseball, .softball: return 45
         default: return 30
         }
@@ -203,6 +209,9 @@ extension Sport {
         case .volleyball:
             return [((8, 15), (9, 10), .early), ((9, 11), (10, 31), .regular),
                     ((11, 1), (11, 25), .stretch), ((11, 26), (12, 10), .postseason)]
+        case .mensSoccer, .womensSoccer:
+            return [((8, 20), (9, 10), .early), ((9, 11), (10, 25), .regular),
+                    ((10, 26), (11, 12), .stretch), ((11, 13), (12, 10), .postseason)]
         case .mensBasketball, .womensBasketball:
             return [((10, 25), (11, 30), .early), ((12, 1), (1, 31), .regular),
                     ((2, 1), (2, 25), .stretch), ((2, 26), (3, 25), .postseason)]

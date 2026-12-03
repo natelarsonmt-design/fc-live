@@ -80,7 +80,7 @@ struct GameDetailPage: View {
     private func loadBoxScore() async {
         guard game.status == .finished,
               let url = game.statsURL,
-              url.host?.contains("fcsports.org") == true,
+              Conferences.isConferenceSite(url),
               url.path.contains("boxscore")
         else { return }
         box = try? await FCSportsAPI.fetchBoxScore(from: url)

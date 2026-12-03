@@ -1,17 +1,47 @@
 import Foundation
 import Combine
 
-/// App-wide data model. Loads the bundled sample data instantly, then
-/// refreshes what it can from fcsports.org in the background.
+/// App-wide data model for the selected conference. Loads that conference's
+/// bundled sample data instantly, then refreshes from its website.
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var games: [Game] = SampleData.allGames
-    @Published var news: [NewsItem] = SampleData.news
-    @Published var standings: [StandingsTable] = SampleData.standings
+    @Published private(set) var conference: Conference
+    @Published var games: [Game]
+    @Published var news: [NewsItem]
+    @Published var standings: [StandingsTable]
     @Published var lastRefreshed: Date?
     @Published var usingLiveData = false
 
-    @Published var schools: [School] = SampleData.schools
+    @Published var schools: [School]
+
+    private static let lastConferenceKey = "homestand.lastConference"
+
+    init(conference: Conference? = nil) {
+        let c = conference
+            ?? Conferences.byID(UserDefaults.standard.string(forKey: Self.lastConferenceKey))
+            ?? Conferences.frontier
+        let set = SampleData.set(for: c)
+        self.conference = c
+        games = set.games
+        news = set.news
+        standings = set.standings
+        schools = set.schools
+    }
+
+    /// Switch conferences: sample data at once, then that conference's live
+    /// feeds (callers start a refresh).
+    func select(_ c: Conference) {
+        UserDefaults.standard.set(c.id, forKey: Self.lastConferenceKey)
+        guard c.id != conference.id else { return }
+        let set = SampleData.set(for: c)
+        conference = c
+        games = set.games
+        news = set.news
+        standings = set.standings
+        schools = set.schools
+        usingLiveData = false
+        lastRefreshed = nil
+    }
 
     var liveGames: [Game] { games.filter { $0.status == .live } }
     var upcoming: [Game] {
@@ -46,15 +76,18 @@ final class AppModel: ObservableObject {
 
     // MARK: Live refresh
 
-    /// Pull everything live from fcsports.org: the calendar JSON service
+    /// Pull everything live from the conference site: the calendar JSON service
     /// (games, scores, video + stats links, school colors/logos), per-sport
     /// standings tables, and the news RSS. Sample data remains the fallback
     /// whenever the network or a feed lets us down.
     func refresh() async {
-        let newsFetch = Task { try await FCSportsAPI.fetchNews() }
+        let conference = self.conference
+        let newsFetch = Task { try await FCSportsAPI.fetchNews(conference: conference) }
+        defer { newsFetch.cancel() }
 
-        if let feed = try? await FCSportsAPI.fetchCalendar() {
-            let mapped = FeedMapper.mapCatalog(feed, base: schools)
+        if let feed = try? await FCSportsAPI.fetchCalendar(conference: conference) {
+            let mapped = FeedMapper.mapCatalog(feed, base: schools, conference: conference)
+            guard conference == self.conference else { return }  // switched meanwhile
             if !mapped.games.isEmpty {
                 schools = mapped.schools
                 games = mapped.games
@@ -64,21 +97,23 @@ final class AppModel: ObservableObject {
         }
 
         // In-app stream overrides: streams.json maps HLS URLs onto games.
-        if let map = try? await FCSportsAPI.fetchStreamMap() {
+        if let map = try? await FCSportsAPI.fetchStreamMap(), conference == self.conference {
             games = map.apply(to: games)
         }
 
         await refreshLiveScores()
 
-        if let items = try? await newsFetch.value, !items.isEmpty {
+        if let items = try? await newsFetch.value, !items.isEmpty, conference == self.conference {
             news = items
         }
+        guard conference == self.conference else { return }
         lastRefreshed = Date()
     }
 
     /// Real score + clock for in-progress games from SIDEARM Stats, so cards
     /// and the hero show the live score instead of "In Progress".
     func refreshLiveScores() async {
+        let conference = self.conference
         let candidates = games.filter { $0.status == .live && $0.hasLiveStats }
         guard !candidates.isEmpty else { return }
         let results = await withTaskGroup(of: (String, LiveGameStats?).self) { group in
@@ -89,7 +124,7 @@ final class AppModel: ObservableObject {
             for await (id, stats) in group { if let stats { out[id] = stats } }
             return out
         }
-        guard !results.isEmpty else { return }
+        guard !results.isEmpty, conference == self.conference else { return }
         games = games.map { game in results[game.id]?.apply(to: game) ?? game }
     }
 
@@ -104,14 +139,15 @@ final class AppModel: ObservableObject {
     }
 
     private func refreshStandings(for sports: Set<Sport>) async {
+        let conference = self.conference
         var tables: [StandingsTable] = []
         for sport in Sport.allCases where sports.contains(sport) {
-            guard let html = try? await FCSportsAPI.fetchStandingsHTML(sport: sport),
+            guard let html = try? await FCSportsAPI.fetchStandingsHTML(conference: conference, sport: sport),
                   let table = StandingsParser.parse(html: html, sport: sport, schools: schools)
             else { continue }
             tables.append(table)
         }
-        guard !tables.isEmpty else { return }
+        guard !tables.isEmpty, conference == self.conference else { return }
         standings = tables
 
         // Carry national ranks from the standings onto scoreboard rows.
@@ -123,17 +159,17 @@ final class AppModel: ObservableObject {
         }
         games = games.map { game in
             var g = game
-            g.home.rank = ranks["\(g.sport.rawValue)|\(g.home.school.id)"]
-            g.away.rank = ranks["\(g.sport.rawValue)|\(g.away.school.id)"]
+            g.home.rank = ranks["\(g.sport.rawValue)|\(g.home.school.id)"] ?? g.home.rank
+            g.away.rank = ranks["\(g.sport.rawValue)|\(g.away.school.id)"] ?? g.away.rank
             return g
         }
     }
 }
 
-// MARK: - fcsports.org endpoints
+// MARK: - Conference site endpoints (SIDEARM: fcsports.org, cascadeconference.org, …)
 
 enum FCSportsAPI {
-    static let base = URL(string: "https://fcsports.org")!
+    static let base = Conferences.frontier.baseURL
 
     private static func fetch(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url)
@@ -147,15 +183,15 @@ enum FCSportsAPI {
 
     /// All games for every sport and school: two weeks back, four weeks out.
     /// Note the service quirk: `school_id` must be literal 0, never empty.
-    static func fetchCalendar(now: Date = Date()) async throws -> [FeedGame] {
+    static func fetchCalendar(conference: Conference = Conferences.frontier, now: Date = Date()) async throws -> [FeedGame] {
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd"
-        day.timeZone = TimeZone(identifier: "America/Denver")
+        day.timeZone = conference.timeZone
         let start = day.string(from: now.addingTimeInterval(-14 * 86400))
         let end = day.string(from: now.addingTimeInterval(28 * 86400))
 
-        var components = URLComponents(url: base.appending(path: "services/responsive-calendar.ashx"),
+        var components = URLComponents(url: conference.baseURL.appending(path: "services/responsive-calendar.ashx"),
                                        resolvingAgainstBaseURL: false)!
         components.queryItems = [
             URLQueryItem(name: "start", value: start),
@@ -168,9 +204,9 @@ enum FCSportsAPI {
     }
 
     /// Conference standings page for one sport (HTML, parsed by StandingsParser).
-    static func fetchStandingsHTML(sport: Sport) async throws -> String {
+    static func fetchStandingsHTML(conference: Conference = Conferences.frontier, sport: Sport) async throws -> String {
         guard let path = sport.calendarPath else { throw URLError(.unsupportedURL) }
-        var components = URLComponents(url: base.appending(path: "standings.aspx"),
+        var components = URLComponents(url: conference.baseURL.appending(path: "standings.aspx"),
                                        resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "path", value: path)]
         let data = try await fetch(components.url!)
@@ -178,8 +214,8 @@ enum FCSportsAPI {
     }
 
     /// News via the site's RSS archive (PrestoSports standard).
-    static func fetchNews() async throws -> [NewsItem] {
-        let data = try await fetch(base.appending(path: "rss.aspx"))
+    static func fetchNews(conference: Conference = Conferences.frontier) async throws -> [NewsItem] {
+        let data = try await fetch(conference.baseURL.appending(path: "rss.aspx"))
         return RSSParser.parse(data: data)
     }
 
@@ -263,6 +299,7 @@ final class RSSParser: NSObject, XMLParserDelegate {
         if h.contains("women's basketball") { return .womensBasketball }
         if h.contains("men's basketball") || h.contains("basketball") { return .mensBasketball }
         if h.contains("volleyball") { return .volleyball }
+        if h.contains("soccer") { return h.contains("women") ? .womensSoccer : .mensSoccer }
         if h.contains("softball") { return .softball }
         if h.contains("baseball") { return .baseball }
         if h.contains("golf") { return h.contains("women") ? .womensGolf : .mensGolf }

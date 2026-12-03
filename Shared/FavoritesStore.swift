@@ -1,29 +1,37 @@
 import Foundation
 import Combine
 
-/// "My Teams" — persisted favorite schools.
+/// A saved set of ids on this device: favorite schools ("My Teams") or
+/// favorite conferences (the launch wheel).
 @MainActor
 final class FavoritesStore: ObservableObject {
     @Published private(set) var schoolIDs: Set<String>
 
-    private static let key = "fclive.favorites"
+    private let key: String
 
-    init() {
-        let saved = UserDefaults.standard.stringArray(forKey: Self.key) ?? []
-        schoolIDs = Set(saved)
+    init(key: String = "fclive.favorites") {
+        self.key = key
+        schoolIDs = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
     }
+
+    /// Favorite conferences, shown first on the launch wheel.
+    static func conferences() -> FavoritesStore { FavoritesStore(key: "homestand.favoriteConferences") }
+
+    func contains(_ id: String) -> Bool { schoolIDs.contains(id) }
 
     func isFavorite(_ school: School) -> Bool {
         schoolIDs.contains(school.id)
     }
 
-    func toggle(_ school: School) {
-        if schoolIDs.contains(school.id) {
-            schoolIDs.remove(school.id)
+    func toggle(_ school: School) { toggle(id: school.id) }
+
+    func toggle(id: String) {
+        if schoolIDs.contains(id) {
+            schoolIDs.remove(id)
         } else {
-            schoolIDs.insert(school.id)
+            schoolIDs.insert(id)
         }
-        UserDefaults.standard.set(Array(schoolIDs).sorted(), forKey: Self.key)
+        UserDefaults.standard.set(Array(schoolIDs).sorted(), forKey: key)
     }
 
     /// Sort favorites first (for rows and the scoreboard).

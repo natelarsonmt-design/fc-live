@@ -486,4 +486,84 @@ final class FeedParsingTests: XCTestCase {
         let west = table.rows.filter { $0.division == "West" }.map { $0.conferenceRecord.split(separator: "-").compactMap { Int($0) } }
         XCTAssertEqual(west.map { $0[0] }.reduce(0, +), west.map { $0[1] }.reduce(0, +))
     }
+
+    // MARK: Cascade Conference (cascadeconference.org)
+
+    private func cascade() throws -> (schools: [School], games: [Game]) {
+        let feed = try JSONDecoder().decode([FeedGame].self, from: fixture("cascade-calendar", "json"))
+        return FeedMapper.mapCatalog(feed, base: CascadeSample.schools,
+                                     now: ISO8601DateFormatter().date(from: "2026-12-03T20:00:00Z")!,
+                                     conference: Conferences.cascade)
+    }
+
+    func testCascadeCalendarMapsEveryMemberAndSport() throws {
+        let mapped = try cascade()
+        let ids = Set(mapped.games.flatMap { [$0.home.school.id, $0.away.school.id] })
+        for member in Conferences.cascade.fullMembers {
+            XCTAssertTrue(ids.contains(member), "missing \(member)")
+        }
+        XCTAssertFalse(ids.contains { $0.hasPrefix("cascade-") })
+        let sports = Set(mapped.games.map(\.sport))
+        XCTAssertTrue(sports.isSuperset(of: [.mensBasketball, .womensBasketball, .volleyball, .mensSoccer, .womensSoccer]))
+    }
+
+    func testCascadeFinalScoreAndHostLinks() throws {
+        let games = try cascade().games
+        let g = try XCTUnwrap(games.first {
+            $0.sport == .volleyball && $0.home.school.id == "tesc" && $0.away.school.id == "nu"
+        })
+        XCTAssertEqual(g.status, .finished)
+        XCTAssertEqual(g.home.score, 0)
+        XCTAssertEqual(g.away.score, 3)
+        let box = games.compactMap(\.statsURL).filter { $0.absoluteString.contains("boxscore") }
+        XCTAssertFalse(box.isEmpty)
+        XCTAssertTrue(box.allSatisfy { $0.host == "cascadeconference.org" })
+        XCTAssertTrue(box.allSatisfy(Conferences.isConferenceSite))
+    }
+
+    func testCascadePostseasonNamesSaySport() throws {
+        let names = Set(try cascade().games.compactMap(\.postseason))
+        XCTAssertTrue(names.contains("NAIA Volleyball Championships"), "\(names)")
+        XCTAssertTrue(names.contains("Women's Soccer Championships Presented by U.S. Bank"), "\(names)")
+        XCTAssertTrue(names.contains("CCC Volleyball Tournament sponsored by US Bank"), "\(names)")
+        XCTAssertEqual(FeedMapper.withSport("Postseason", .mensSoccer), "Men's Soccer · Postseason")
+        XCTAssertEqual(FeedMapper.withSport("NAIA Football Championship Series", .football), "NAIA Football Championship Series")
+    }
+
+    func testCascadeStandingsStripClinchMarks() throws {
+        let vbHTML = String(decoding: try fixture("standings-cascade-wvball", "html"), as: UTF8.self)
+        let vb = try XCTUnwrap(StandingsParser.parse(html: vbHTML, sport: .volleyball, schools: CascadeSample.schools))
+        XCTAssertEqual(vb.rows.count, 11)
+        let cofi = try XCTUnwrap(vb.rows.first { $0.school.id == "cofi" })
+        XCTAssertEqual(cofi.school.name, "College of Idaho")
+        XCTAssertEqual(cofi.conferenceRecord, "18-2")
+        XCTAssertEqual(cofi.overallRecord, "26-3")
+        XCTAssertTrue(cofi.clinched)
+        XCTAssertTrue(try XCTUnwrap(vb.rows.first { $0.school.id == "eou" }).clinched)
+        XCTAssertFalse(try XCTUnwrap(vb.rows.first { $0.school.id == "corban" }).clinched)
+
+        let msocHTML = String(decoding: try fixture("standings-cascade-msoc", "html"), as: UTF8.self)
+        let msoc = try XCTUnwrap(StandingsParser.parse(html: msocHTML, sport: .mensSoccer, schools: CascadeSample.schools))
+        let rocky = try XCTUnwrap(msoc.rows.first)
+        XCTAssertEqual(rocky.school.id, "rocky")
+        XCTAssertEqual(rocky.conferenceRecord, "11-0-1")
+        XCTAssertTrue(rocky.clinched)
+    }
+
+    func testConferencesAndSampleSets() {
+        XCTAssertEqual(Set(Conferences.all.map(\.id)).count, Conferences.all.count)
+        XCTAssertEqual(Conferences.byID("cascade")?.host, "cascadeconference.org")
+        XCTAssertNil(Conferences.byID("nope"))
+        for c in Conferences.all {
+            XCTAssertTrue(c.affiliates.keys.allSatisfy { !c.fullMembers.contains($0) })
+            let set = SampleData.set(for: c)
+            XCTAssertFalse(set.games.isEmpty)
+            let ids = Set(set.schools.map(\.id))
+            for g in set.games where g.isConference {
+                XCTAssertTrue(ids.contains(g.home.school.id) && ids.contains(g.away.school.id), g.id)
+            }
+        }
+        XCTAssertEqual(SampleData.set(for: Conferences.cascade).standings.map(\.sport),
+                       [.mensBasketball, .womensBasketball, .volleyball, .mensSoccer, .womensSoccer])
+    }
 }

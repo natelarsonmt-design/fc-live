@@ -259,19 +259,19 @@ struct TeamsScreen: View {
             Section {
                 ForEach(fullMembers) { schoolRow($0) }
             } header: {
-                Text("Pick your teams · full members")
+                Text("Pick your teams · \(model.conference.shortName)")
             }
             if !affiliates.isEmpty {
                 Section {
                     ForEach(affiliates) { schoolRow($0) }
                 } header: {
-                    Text("Football affiliates")
+                    Text(model.conference.affiliateLabel)
                 } footer: {
                     Text("Your teams come first on Home and Scores. They're saved on this device only.")
                 }
             }
             Section("About") {
-                LabeledContent("Data", value: model.usingLiveData ? "Live from fcsports.org" : "Sample games")
+                LabeledContent("Data", value: model.usingLiveData ? "Live from \(model.conference.host)" : "Sample games")
                 if let refreshed = model.lastRefreshed {
                     LabeledContent("Updated", value: refreshed.formatted(date: .omitted, time: .shortened))
                 }
@@ -287,13 +287,14 @@ struct TeamsScreen: View {
         .navigationTitle("My Teams")
     }
 
-    /// Full members play every sport; affiliates play Frontier football only.
+    /// Full members play every sport; affiliates play only some (Frontier
+    /// football, Cascade soccer).
     private var fullMembers: [School] {
-        model.schools.filter { !SampleData.footballAffiliateIDs.contains($0.id) }
+        model.schools.filter { model.conference.fullMembers.contains($0.id) }
     }
 
     private var affiliates: [School] {
-        model.schools.filter { SampleData.footballAffiliateIDs.contains($0.id) }
+        model.schools.filter { model.conference.affiliates[$0.id] != nil }
     }
 
     private func schoolRow(_ school: School) -> some View {

@@ -122,13 +122,8 @@ struct FlexInt: Decodable {
 
 enum FeedMapper {
 
-    /// fcsports.org school_id → FC Live school id (SampleData).
-    static let memberSchoolIDs: [Int: String] = [
-        1: "cofi", 2: "carroll", 3: "umw", 4: "uprov", 6: "rocky",
-        7: "eou", 8: "mtech", 9: "sou", 11: "msun", 13: "acu",
-        14: "bell", 15: "dakst", 16: "bsc", 17: "dsu", 18: "msu",
-        19: "vcsu", 20: "simpson",
-    ]
+    /// Frontier feed school_id → app school id (see Conference.schoolIDs).
+    static var memberSchoolIDs: [Int: String] { Conferences.frontier.schoolIDs }
 
     static func sport(fromShortname shortname: String?) -> Sport? {
         switch shortname {
@@ -136,6 +131,8 @@ enum FeedMapper {
         case "mbball": return .mensBasketball
         case "wbball": return .womensBasketball
         case "wvball": return .volleyball
+        case "msoc": return .mensSoccer
+        case "wsoc": return .womensSoccer
         case "baseball": return .baseball
         case "softball": return .softball
         default: return nil
@@ -147,6 +144,7 @@ enum FeedMapper {
         switch sport {
         case .football: return 4 * 3600
         case .baseball, .softball: return 3.5 * 3600
+        case .mensSoccer, .womensSoccer: return 2.25 * 3600
         default: return 2.75 * 3600
         }
     }
@@ -159,35 +157,45 @@ enum FeedMapper {
         return f
     }()
 
-    private static let mountainFormatter: DateFormatter = {
+    static func date(of row: FeedGame, in zone: TimeZone = TimeZone(identifier: "America/Denver")!) -> Date? {
+        if let utc = row.dateUTC, let d = utcFormatter.date(from: utc) { return d }
+        guard let local = row.date else { return nil }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        f.timeZone = TimeZone(identifier: "America/Denver")
-        return f
-    }()
-
-    static func date(of row: FeedGame) -> Date? {
-        if let utc = row.dateUTC, let d = utcFormatter.date(from: utc) { return d }
-        if let local = row.date, let d = mountainFormatter.date(from: local) { return d }
-        return nil
+        f.timeZone = zone
+        return f.date(from: local)
     }
 
     /// Maps the raw feed into enriched schools + deduplicated games.
     static func mapCatalog(
         _ feed: [FeedGame],
         base: [School],
-        now: Date = Date()
+        now: Date = Date(),
+        conference: Conference = Conferences.frontier
     ) -> (schools: [School], games: [Game]) {
-        var byID = Dictionary(uniqueKeysWithValues: base.map { ($0.id, $0) })
+        var byID = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var idMap = conference.schoolIDs
+        func dateOf(_ row: FeedGame) -> Date? { Self.date(of: row, in: conference.timeZone) }
+        func siteURL(_ raw: String?) -> URL? { Self.cleanURL(raw, conference: conference) }
+
+        // Schools missing from the id map are matched by name (e.g. a soccer
+        // affiliate that only appears in season).
+        for row in feed {
+            guard let fs = row.school, let presto = fs.id, idMap[presto] == nil,
+                  let title = fs.title?.trimmingCharacters(in: .whitespaces),
+                  let known = base.first(where: { $0.name.compare(title, options: .caseInsensitive) == .orderedSame })
+            else { continue }
+            idMap[presto] = known.id
+        }
 
         // Pass 1: enrich member schools with live colors, logos, records.
         for row in feed {
             guard let fs = row.school, let presto = fs.id else { continue }
-            let appID = memberSchoolIDs[presto] ?? "fc\(presto)"
+            let appID = idMap[presto] ?? "\(conference.id)-\(presto)"
             var school = byID[appID] ?? School(
                 id: appID,
-                name: fs.title ?? "School \(presto)",
+                name: fs.title?.trimmingCharacters(in: .whitespaces) ?? "School \(presto)",
                 nickname: fs.mascot ?? "",
                 abbreviation: fs.abbreviation ?? Self.abbreviation(for: fs.title ?? "FC"),
                 colorHex: "4FA3E3",
@@ -199,7 +207,7 @@ enum FeedMapper {
                 school.colorHex = hex
             }
             if let logo = fs.image?.url, !logo.isEmpty {
-                school.logoPath = logo
+                school.logoPath = logo.hasPrefix("/") ? conference.baseURL.absoluteString + logo : logo
             }
             byID[appID] = school
         }
@@ -210,7 +218,7 @@ enum FeedMapper {
         }
         schools.sort { $0.name < $1.name }
         let byPresto = Dictionary(uniqueKeysWithValues:
-            memberSchoolIDs.compactMap { presto, appID in byID[appID].map { (presto, $0) } })
+            idMap.compactMap { presto, appID in byID[appID].map { (presto, $0) } })
 
         // Pass 2: map rows to games, preferring the home school's copy of
         // conference matchups and dropping the mirror row.
@@ -230,9 +238,9 @@ enum FeedMapper {
         // other often links PrestoSports), so collect them before dedup.
         var sidearmLinks: [String: URL] = [:]
         for row in feed {
-            guard let link = cleanURL(row.media?.stats?.url), SidearmLiveStats.isSidearmLink(link),
+            guard let link = siteURL(row.media?.stats?.url), SidearmLiveStats.isSidearmLink(link),
                   let sport = sport(fromShortname: row.sport?.shortname),
-                  let date = date(of: row), let presto = row.school?.id,
+                  let date = dateOf(row), let presto = row.school?.id,
                   let key = pairKey(row, sport, date, presto)
             else { continue }
             if sidearmLinks[key] == nil { sidearmLinks[key] = link }
@@ -240,7 +248,7 @@ enum FeedMapper {
 
         for row in ordered {
             guard let sport = sport(fromShortname: row.sport?.shortname),
-                  let date = date(of: row),
+                  let date = dateOf(row),
                   let fs = row.school, let presto = fs.id,
                   let schoolSide = byPresto[presto]
             else { continue }
@@ -291,9 +299,9 @@ enum FeedMapper {
             let oppTeam = GameTeamSide(school: opponent, score: oppScore, record: nil, rank: nil)
             let schoolIsHome = row.locationIndicator == "H"
 
-            let videoURL = cleanURL(row.media?.video?.url)
-            let liveStats = cleanURL(row.media?.stats?.url)
-            let boxscore = cleanURL(row.result?.boxscore?.url)
+            let videoURL = siteURL(row.media?.video?.url)
+            let liveStats = siteURL(row.media?.stats?.url)
+            let boxscore = siteURL(row.result?.boxscore?.url)
             let sidearm = key.flatMap { sidearmLinks[$0] }
                 ?? liveStats.flatMap { SidearmLiveStats.isSidearmLink($0) ? $0 : nil }
 
@@ -311,7 +319,7 @@ enum FeedMapper {
                 statsURL: status == .finished ? (boxscore ?? liveStats) : liveStats,
                 isConference: row.isConference ?? false,
                 liveStatsURL: sidearm,
-                postseason: postseasonName(of: row),
+                postseason: postseasonName(of: row, sport: sport),
                 isExhibition: row.type == "S"
             ))
         }
@@ -322,14 +330,26 @@ enum FeedMapper {
 
     /// Event name for postseason games ("NAIA Football Championship Series"),
     /// nil for the regular season. Tournament rows count even if not typed "P".
-    static func postseasonName(of row: FeedGame) -> String? {
+    static func postseasonName(of row: FeedGame, sport: Sport? = nil) -> String? {
         let title = row.tournament?.title?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard row.type == "P" || (title?.isEmpty == false) else { return nil }
-        guard let title, !title.isEmpty else { return "Postseason" }
+        guard let title, !title.isEmpty else { return withSport("Postseason", sport) }
         // Drop a leading season ("2026 " / "2026-27 ").
         let cleaned = title.replacingOccurrences(of: #"^\d{4}(-\d{2,4})?\s+"#, with: "",
                                                  options: .regularExpression)
-        return cleaned.isEmpty ? title : cleaned
+        return withSport(cleaned.isEmpty ? title : cleaned, sport)
+    }
+
+    private static let sportWords = ["football", "basketball", "volleyball", "soccer", "baseball",
+                                     "softball", "golf", "track", "cross country"]
+
+    /// "NAIA Championships" says nothing about the sport when several are on
+    /// at once, so name it: "NAIA Volleyball Championships",
+    /// "Men's Soccer · Postseason". Names that already say it stay as they are.
+    static func withSport(_ name: String, _ sport: Sport?) -> String {
+        guard let sport, !sportWords.contains(where: { name.lowercased().contains($0) }) else { return name }
+        if name.hasPrefix("NAIA ") { return "NAIA \(sport.rawValue) " + name.dropFirst(5) }
+        return "\(sport.rawValue) · \(name)"
     }
 
     static func abbreviation(for title: String) -> String {
@@ -340,9 +360,9 @@ enum FeedMapper {
         return String(title.prefix(4)).uppercased()
     }
 
-    static func cleanURL(_ raw: String?) -> URL? {
+    static func cleanURL(_ raw: String?, conference: Conference = Conferences.frontier) -> URL? {
         guard var s = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return nil }
-        if s.hasPrefix("/") { s = "https://fcsports.org" + s }
+        if s.hasPrefix("/") { s = conference.baseURL.absoluteString + s }
         guard let url = URL(string: s), let scheme = url.scheme, scheme.hasPrefix("http") else { return nil }
         return url
     }
@@ -397,7 +417,14 @@ enum StandingsParser {
             let rank = firstMatch(in: schoolCell, pattern: "\\(#(\\d+)\\)").flatMap(Int.init)
             var name = stripTags(schoolCell)
             name = name.replacingOccurrences(of: "\\s*\\(#\\d+\\)", with: "", options: .regularExpression)
-            let clinched = name.contains("✻") || name.hasSuffix("*")
+            // Frontier marks champions with ✻ or *; Cascade appends x/y/z
+            // letters (y = regular-season title).
+            var marks = ""
+            if let r = name.range(of: "\\s+[xyz]{1,3}$", options: .regularExpression) {
+                marks = name[r].trimmingCharacters(in: .whitespaces)
+                name.removeSubrange(r)
+            }
+            let clinched = name.contains("✻") || name.hasSuffix("*") || marks.contains("y")
             name = name.replacingOccurrences(of: "✻", with: "")
                 .replacingOccurrences(of: "*", with: "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)

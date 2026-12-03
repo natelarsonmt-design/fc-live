@@ -177,7 +177,7 @@ struct GamePage: View {
         return live
     }
 
-    /// Live SIDEARM totals first, then the fcsports.org box score, then
+    /// Live SIDEARM totals first, then the conference site box score, then
     /// sample numbers in demo mode (same order as Apple TV).
     private var statLines: [StatLine] {
         if let liveStarted {
@@ -340,7 +340,7 @@ struct GamePage: View {
     private func loadBoxScore() async {
         guard game.status == .finished,
               let url = game.statsURL,
-              url.host?.contains("fcsports.org") == true,
+              Conferences.isConferenceSite(url),
               url.path.contains("boxscore")
         else { return }
         box = try? await FCSportsAPI.fetchBoxScore(from: url)

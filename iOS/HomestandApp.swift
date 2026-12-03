@@ -9,7 +9,9 @@ import AVFoundation
 struct HomestandApp: App {
     @StateObject private var model = AppModel()
     @StateObject private var favorites = FavoritesStore()
+    @StateObject private var conferenceFavorites = FavoritesStore.conferences()
     @State private var showSplash = true
+    @State private var picking = true
 
     init() {
         PhoneAudio.useForLaunch()
@@ -18,18 +20,31 @@ struct HomestandApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                RootTabs()
-                    .environmentObject(model)
-                    .environmentObject(favorites)
+                if picking {
+                    ConferencePicker(favorites: conferenceFavorites) { conference in
+                        model.select(conference)
+                        withAnimation(.easeInOut(duration: 0.3)) { picking = false }
+                    }
+                    .transition(.opacity)
+                } else {
+                    RootTabs()
+                        .transition(.opacity)
+                }
 
                 if showSplash {
                     PhoneSplash { showSplash = false }
                         .zIndex(10)
                 }
             }
+            .environmentObject(model)
+            .environmentObject(favorites)
+            .environment(\.switchConference) {
+                withAnimation(.easeInOut(duration: 0.3)) { picking = true }
+            }
             .preferredColorScheme(.dark)
             .tint(FCTheme.gold)
-            .task {
+            .task(id: model.conference.id) {
+                // Restarts when the conference changes.
                 // Same cadence as Apple TV: every 90 s while a game is live,
                 // every 10 minutes otherwise.
                 while !Task.isCancelled {
@@ -78,9 +93,9 @@ final class LaunchBoom {
     }
 }
 
-/// Launch: the logo punches in, then a bass boom (with a heavy haptic) as
-/// the camera zooms through the home plate into Home. The same motion as
-/// the Apple TV app, sized for a phone.
+/// Launch: the home-plate logo on its own punches in and holds for two
+/// seconds, then a bass boom (with a heavy haptic) as the camera zooms
+/// through the plate into the conference selector. Same as the Android app.
 struct PhoneSplash: View {
     var done: () -> Void
     @State private var shown = false
@@ -90,24 +105,16 @@ struct PhoneSplash: View {
     var body: some View {
         ZStack {
             FCTheme.background.ignoresSafeArea()
-            VStack(spacing: 18) {
-                BrandLockup(height: 64)
-                Text(Brand.tagline.uppercased())
-                    .font(.system(size: 11, weight: .semibold))
-                    .kerning(2)
-                    .foregroundStyle(FCTheme.textSecondary)
-                    .opacity(zoom ? 0 : 1)
-            }
-            .padding(.horizontal, 24)
-            .scaleEffect(zoom ? (reduceMotion ? 1 : 22) : (shown ? 1 : 0.82),
-                         anchor: UnitPoint(x: 0.14, y: 0.42))
+            BrandMark(size: 150)
+                .scaleEffect(zoom ? (reduceMotion ? 1 : 24) : (shown ? 1 : 0.82),
+                             anchor: UnitPoint(x: 0.5, y: 0.42))
             .opacity(shown ? 1 : 0)
         }
         .opacity(zoom ? 0 : 1)
         .task {
             LaunchBoom.shared.prepare()
             withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) { shown = true }
-            try? await Task.sleep(nanoseconds: 950_000_000)
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
             LaunchBoom.shared.play()
             UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
             withAnimation(.easeIn(duration: reduceMotion ? 0.35 : 0.7)) { zoom = true }

@@ -5,6 +5,7 @@ import SwiftUI
 struct HomeScreen: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var favorites: FavoritesStore
+    @Environment(\.switchConference) private var switchConference
 
     var body: some View {
         ScrollView {
@@ -16,6 +17,14 @@ struct HomeScreen: View {
                     .buttonStyle(.plain)
                     .padding(.horizontal)
                 }
+
+                Button(action: switchConference) {
+                    Text(model.conference.name.uppercased())
+                        .font(.caption.weight(.black))
+                        .kerning(1.2)
+                        .foregroundStyle(FCTheme.textSecondary)
+                }
+                .padding(.horizontal)
 
                 AirPlayHint().padding(.horizontal)
 
@@ -33,6 +42,17 @@ struct HomeScreen: View {
         .refreshable { await model.refresh() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: switchConference) {
+                    HStack(spacing: 2) {
+                        ConferenceBadge(conference: model.conference, size: 30)
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(FCTheme.textSecondary)
+                    }
+                }
+                .accessibilityLabel("Switch conference, now \(model.conference.shortName)")
+            }
             ToolbarItem(placement: .principal) { BrandLockup(height: 28) }
             ToolbarItem(placement: .topBarTrailing) {
                 AirPlayButton().frame(width: 30, height: 30)
