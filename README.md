@@ -5,7 +5,8 @@ live stats, schedules, standings, and news. The Frontier Conference is the
 first conference covered (data from fcsports.org and SIDEARM Stats); more
 NAIA conferences are planned. UI modeled on the Plex Apple TV app
 (floating sidebar, hero screen, poster rows) with ESPN-style sports behavior.
-nLaunch order: iPhone & iPad first (AirPlay any game to the TV), then
+
+Launch order: iPhone & iPad first (AirPlay any game to the TV), then
 Android & Google TV, then Apple TV. The tvOS app in this repo came first
 and stays; the iOS app shares its models and data layer.
 
