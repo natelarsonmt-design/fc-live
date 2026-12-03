@@ -278,6 +278,24 @@ public static class BrandArt {
         }
     }
 
+    // ---- Android adaptive icon: foreground (mark only, transparent) ----
+    // The launcher masks the 108dp layer to roughly its middle 72dp, so the
+    // mark is sized to sit inside the 66dp safe zone like the iPhone icon.
+    public static void AndroidForeground(string file, int n) {
+        Graphics g; using (var bmp = Canvas(n, n, out g)) {
+            float s = n * 0.45f, cx = n / 2f - n * 0.006f, cy = n / 2f - n * 0.01f;
+            DrawPlate(g, cx, cy, s);
+            DrawPlay(g, cx, cy, s);
+            DrawStampOnPlate(g, n, n, cx, cy, s);
+            g.Dispose(); bmp.Save(file, ImageFormat.Png);
+        }
+    }
+
+    // ---- Android adaptive icon: background (the navy wash, opaque) ----
+    public static void AndroidBackground(string file, int n) {
+        Graphics g; using (var bmp = Canvas(n, n, out g)) { g.Clear(Navy); Background(g, n, n); g.Dispose(); SaveOpaque(bmp, file); }
+    }
+
     // ---- Top shelf banner ----
     public static void TopShelf(string file, int w, int h) {
         Graphics g; using (var bmp = Canvas(w, h, out g)) {
@@ -390,4 +408,21 @@ New-Item -ItemType Directory -Force $iosMark | Out-Null
 [BrandArt]::Mark((Join-Path $iosMark "mark@2x.png"), 512)
 [BrandArt]::Mark((Join-Path $iosMark "mark@3x.png"), 768)
 Write-Json "$iosMark/Contents.json" "{ `"images`" : [ { `"filename`" : `"mark@2x.png`", `"idiom`" : `"universal`", `"scale`" : `"2x`" }, { `"filename`" : `"mark@3x.png`", `"idiom`" : `"universal`", `"scale`" : `"3x`" } ], $info }"
-Write-Output "Brand art written to $cat and $ios"
+
+# Android & Google TV app (android/app/src/main/res): adaptive icon layers,
+# the in-app mark, and the 512 px Play Store icon (kept out of the APK).
+$res = Join-Path $Root "android/app/src/main/res"
+$densities = @{ "mdpi" = 1; "hdpi" = 1.5; "xhdpi" = 2; "xxhdpi" = 3; "xxxhdpi" = 4 }
+foreach ($d in $densities.Keys) {
+    $dir = "$res/mipmap-$d"
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    $px = [int](108 * $densities[$d])
+    [BrandArt]::AndroidForeground((Join-Path $dir "ic_launcher_foreground.png"), $px)
+    [BrandArt]::AndroidBackground((Join-Path $dir "ic_launcher_background.png"), $px)
+}
+New-Item -ItemType Directory -Force "$res/drawable-nodpi" | Out-Null
+[BrandArt]::Mark((Join-Path "$res/drawable-nodpi" "brand_mark.png"), 512)
+$play = Join-Path $Root "android/store"
+New-Item -ItemType Directory -Force $play | Out-Null
+[BrandArt]::PhoneIcon((Join-Path $play "play-icon-512.png"), 512)
+Write-Output "Brand art written to $cat, $ios and $res"

@@ -1,0 +1,307 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.homestandlive.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.homestandlive.app.cast.CastButton
+import com.homestandlive.app.cast.CastHint
+import com.homestandlive.app.data.AppState
+import com.homestandlive.app.data.BoxScore
+import com.homestandlive.app.data.FCSportsAPI
+import com.homestandlive.app.data.LiveGameStats
+import com.homestandlive.app.data.SampleData
+import com.homestandlive.app.data.SidearmLiveStats
+import com.homestandlive.app.model.Game
+import com.homestandlive.app.model.GameStatus
+import com.homestandlive.app.model.GameTeamSide
+import com.homestandlive.app.model.School
+import com.homestandlive.app.model.StatLine
+import kotlinx.coroutines.delay
+import java.net.URI
+
+@Composable
+fun BackBar(title: String, onBack: () -> Unit, castButton: Boolean = false) {
+    TopAppBar(
+        title = { Text(title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+        actions = { if (castButton) CastButton() },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = HS.background),
+    )
+}
+
+/** A game page. Doubleheader nights (women's and men's basketball, same gym,
+ *  back to back) get a switch at the top that swaps the page to the other game. */
+@Composable
+fun GameScreen(state: AppState, gameId: String, onBack: () -> Unit) {
+    var pickedId by rememberSaveable(gameId) { mutableStateOf(gameId) }
+    val game = state.game(pickedId) ?: state.game(gameId)
+    if (game == null) {
+        Column(Modifier.fillMaxSize()) {
+            BackBar("Game", onBack)
+            Text("This game is no longer on the schedule.", Modifier.padding(16.dp), color = HS.textSecondary)
+        }
+        return
+    }
+    GamePage(state, game, state.doubleheader(game), onPick = { pickedId = it.id }, onBack = onBack)
+}
+
+@Composable
+private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onPick: (Game) -> Unit, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var box by remember(game.id) { mutableStateOf<BoxScore?>(null) }
+    var live by remember(game.id) { mutableStateOf<LiveGameStats?>(null) }
+
+    LaunchedEffect(game.id) {
+        val url = game.statsURL
+        if (game.status == GameStatus.FINISHED && url != null &&
+            runCatching { URI(url).host }.getOrNull()?.contains("fcsports.org") == true && url.contains("boxscore")
+        ) box = FCSportsAPI.fetchBoxScore(url)
+    }
+    // SIDEARM live stats now, then every 20 s while the game is on.
+    LaunchedEffect(game.id) {
+        if (!game.hasLiveStats || state.current(game).status == GameStatus.UPCOMING) return@LaunchedEffect
+        while (true) {
+            SidearmLiveStats.fetch(game)?.let { live = it }
+            val keepPolling = live?.isLive ?: (state.current(game).status == GameStatus.LIVE)
+            if (!keepPolling) break
+            delay(20_000)
+        }
+    }
+
+    val started = live?.takeIf { it.hasStarted }
+    Column(Modifier.fillMaxSize()) {
+        BackBar(game.title, onBack, castButton = true)
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        ) {
+            if (game.isWatchable) VideoArea(game)
+            doubleheader?.let { DoubleheaderPicker(state, game, it, onPick) }
+            ScoreHeader(game, started)
+            if (game.isWatchable) CastHint("Cast this game to your TV and follow the stats here.")
+
+            when {
+                started != null -> LineScore(started.boxScore(game.away.school.name, game.home.school.name))
+                box?.lineRows?.isNotEmpty() == true -> LineScore(box!!)
+            }
+            val lines = statLines(game, started, box, state.usingLiveData)
+            if (lines.isNotEmpty()) TeamStats(game, lines)
+            if (started != null) {
+                Leaders(game, started)
+                if (started.recentPlays.isNotEmpty()) RecentPlays(started)
+            }
+            GameInfo(game) { openExternal(ctx, it) }
+        }
+    }
+}
+
+/** Live SIDEARM totals first, then the fcsports.org box score, then sample
+ *  numbers in demo mode (same order as the Apple apps). */
+private fun statLines(game: Game, live: LiveGameStats?, box: BoxScore?, usingLiveData: Boolean): List<StatLine> {
+    live?.statLines?.takeIf { it.isNotEmpty() }?.let { return it }
+    box?.statLines(game.away.school.name, game.home.school.name)?.takeIf { it.isNotEmpty() }?.let { return it }
+    return if (usingLiveData || game.status == GameStatus.UPCOMING) emptyList() else SampleData.liveStats
+}
+
+@Composable
+private fun DoubleheaderPicker(state: AppState, game: Game, games: List<Game>, onPick: (Game) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("DOUBLEHEADER", color = HS.gold, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            games.forEachIndexed { i, g ->
+                SegmentedButton(
+                    selected = g.id == game.id,
+                    onClick = { if (g.id != game.id) onPick(g) },
+                    shape = SegmentedButtonDefaults.itemShape(i, games.size),
+                ) { Text(state.current(g).doubleheaderLabel, fontSize = 12.sp, maxLines = 1) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScoreHeader(game: Game, live: LiveGameStats?) {
+    val isLive = live?.isLive ?: (game.status == GameStatus.LIVE)
+    val status = when {
+        live != null -> live.statusText
+        game.status == GameStatus.UPCOMING -> game.date.longDayText()
+        else -> game.statusLine
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HS.surface).padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isLive) { LiveTag(); Spacer(Modifier.width(6.dp)) }
+            Text(game.postseason ?: game.sport.title, color = HS.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TeamColumn(game.away)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                if (game.showsScores) {
+                    val a = live?.away?.score ?: game.away.score ?: 0
+                    val h = live?.home?.score ?: game.home.score ?: 0
+                    Text("$a – $h", fontSize = 38.sp, fontWeight = FontWeight.Black)
+                } else {
+                    Text(game.date.timeText(), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(status, color = if (isLive) HS.gold else HS.textSecondary, fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            }
+            TeamColumn(game.home)
+        }
+    }
+}
+
+@Composable
+private fun TeamColumn(side: GameTeamSide) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.width(96.dp)) {
+        SchoolBadge(side.school, 54.dp)
+        Text(side.school.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
+        side.record?.let { Text(it, fontSize = 11.sp, color = HS.textSecondary) }
+    }
+}
+
+@Composable
+private fun LineScore(b: BoxScore) {
+    Panel("Score by Period") {
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(" ", fontSize = 12.sp)
+                b.lineRows.forEach { Text(it.name, fontSize = 14.sp, maxLines = 1, modifier = Modifier.width(130.dp), overflow = TextOverflow.Ellipsis) }
+            }
+            b.periodHeaders.forEachIndexed { i, h ->
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.width(34.dp)) {
+                    Text(h, color = HS.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    b.lineRows.forEach { Text(it.periods.getOrElse(i) { "" }, fontSize = 14.sp) }
+                }
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.width(40.dp)) {
+                Text("T", color = HS.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                b.lineRows.forEach { Text(it.total, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeamStats(game: Game, lines: List<StatLine>) {
+    Panel("Team Stats") {
+        Row {
+            Text(game.away.school.abbreviation, color = HS.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text(game.home.school.abbreviation, color = HS.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        lines.forEach { line ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(line.away, Modifier.width(80.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(line.label, Modifier.weight(1f), color = HS.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+                Text(line.home, Modifier.width(80.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Leaders(game: Game, s: LiveGameStats) {
+    Panel("Leaders") {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            LeaderColumn(game.away.school, s.away.leaders, Modifier.weight(1f))
+            LeaderColumn(game.home.school, s.home.leaders, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun LeaderColumn(school: School, leaders: List<LiveGameStats.Leader>, modifier: Modifier) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
+        Text(school.abbreviation, color = HS.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        leaders.take(3).forEach { l ->
+            Column {
+                Text("${l.value} ${l.category.lowercase()}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(l.player, color = HS.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentPlays(s: LiveGameStats) {
+    Panel("Recent Plays") {
+        s.recentPlays.take(6).forEach { play ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(play.time, Modifier.width(74.dp), color = HS.textSecondary, fontSize = 12.sp)
+                Text(play.narrative, Modifier.weight(1f), fontSize = 13.sp)
+                play.score?.let { Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameInfo(game: Game, open: (String) -> Unit) {
+    Panel("Game Info") {
+        InfoRow("Date", game.date.fullText())
+        game.venue?.let { InfoRow("Venue", it) }
+        InfoRow("Sport", game.sport.title)
+        game.postseason?.let { InfoRow("Event", it) }
+        InfoRow("Type", if (game.isExhibition) "Exhibition" else if (game.isConference) "Conference" else "Non-conference")
+        (game.liveStatsURL ?: game.statsURL)?.let { url ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { open(url) }) {
+                Icon(Icons.Filled.BarChart, null, tint = HS.gold)
+                Spacer(Modifier.width(8.dp))
+                Text("Full stats", color = HS.gold, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row {
+        Text(label, Modifier.width(70.dp), color = HS.textSecondary, fontSize = 14.sp)
+        Text(value, fontSize = 14.sp)
+    }
+}

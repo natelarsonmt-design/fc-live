@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App theme. A Material (AppCompat) parent so the Cast device picker
+         dialog can inflate; the screens themselves are Compose. -->
+    <style name="Theme.Homestand" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/navy</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="colorPrimary">@color/gold</item>
+    </style>
+
+    <!-- System launch screen (Android 12+ style, back-ported): the mark on
+         navy, handing straight over to the in-app logo zoom. -->
+    <style name="Theme.Homestand.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/navy</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Homestand</item>
+    </style>
+</resources>

@@ -1,0 +1,241 @@
+package com.homestandlive.app
+
+import com.homestandlive.app.data.BoxscoreParser
+import com.homestandlive.app.data.FeedMapper
+import com.homestandlive.app.data.FeedParser
+import com.homestandlive.app.data.LiveStatsParser
+import com.homestandlive.app.data.RSSParser
+import com.homestandlive.app.data.SampleData
+import com.homestandlive.app.data.SidearmLiveStats
+import com.homestandlive.app.data.StandingsParser
+import com.homestandlive.app.data.StreamMap
+import com.homestandlive.app.model.Doubleheader
+import com.homestandlive.app.model.Game
+import com.homestandlive.app.model.GameStatus
+import com.homestandlive.app.model.GameTeamSide
+import com.homestandlive.app.model.School
+import com.homestandlive.app.model.Sport
+import com.homestandlive.app.model.Spotlight
+import com.homestandlive.app.ui.youTubeVideoID
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
+
+/** Same captured responses (Tests/Fixtures) and the same expectations as the
+ *  Apple tests in Tests/FeedParsingTests.swift. */
+class FeedParsingTest {
+    private val fixtureNow = Instant.parse("2026-12-01T20:00:00Z")
+
+    private fun fixture(name: String): String =
+        requireNotNull(javaClass.classLoader?.getResource(name)) { "missing fixture $name" }.readText()
+
+    private fun feed() = FeedParser.parse(fixture("calendar-allsports.json"))
+    private fun mapped() = FeedMapper.mapCatalog(feed(), SampleData.schools, fixtureNow)
+
+    @Test fun calendarFixtureParses() {
+        val rows = feed()
+        assertTrue(rows.size > 40)
+        assertTrue(rows.any { it.sportShortname == "mbball" })
+        assertTrue(rows.any { it.sportShortname == "wbball" })
+    }
+
+    @Test fun mappingDeduplicatesConferencePairs() {
+        val keys = mutableSetOf<String>()
+        for (g in mapped().games) {
+            val pair = listOf(g.home.school.id, g.away.school.id).sorted().joinToString("+")
+            assertTrue("duplicate ${g.longTitle}", keys.add("${g.sport}|${g.date.epochSecond}|$pair"))
+        }
+    }
+
+    @Test fun knownFinalScoresAndOrientation() {
+        val games = mapped().games
+        val mayville = games.first { it.sport == Sport.MENS_BASKETBALL && it.home.school.id == "msu" && it.away.school.id == "vcsu" }
+        assertEquals(GameStatus.FINISHED, mayville.status)
+        assertEquals(82, mayville.home.score)
+        assertEquals(61, mayville.away.score)
+        assertTrue(mayville.isConference)
+        val western = games.first { it.sport == Sport.MENS_BASKETBALL && it.home.school.id == "umw" && it.away.school.id == "mtech" }
+        assertEquals(71, western.home.score)
+        assertEquals(99, western.away.score)
+    }
+
+    @Test fun upcomingGamesHaveNoScores() {
+        val upcoming = mapped().games.filter { it.status == GameStatus.UPCOMING }
+        assertTrue(upcoming.isNotEmpty())
+        for (g in upcoming) {
+            assertNull(g.home.score)
+            assertNull(g.away.score)
+            assertTrue(g.date.isAfter(fixtureNow))
+        }
+    }
+
+    @Test fun schoolsEnrichedWithColorsAndLogos() {
+        val tech = mapped().schools.first { it.id == "mtech" }
+        assertEquals("215530", tech.colorHex.lowercase())
+        assertNotNull(tech.logoPath)
+    }
+
+    @Test fun videoAndStatsLinksSurvive() {
+        val games = mapped().games
+        assertTrue(games.any { it.videoURL != null })
+        assertTrue(games.any { it.status == GameStatus.FINISHED && it.statsURL?.contains("boxscore") == true })
+    }
+
+    @Test fun postseasonFlagFromFeed() {
+        val playoffs = mapped().games.filter { it.isPostseason }
+        assertEquals(4, playoffs.size)
+        playoffs.forEach {
+            assertEquals(Sport.FOOTBALL, it.sport)
+            assertEquals("NAIA Football Championship Series", it.postseason)
+        }
+    }
+
+    @Test fun playoffFootballLeadsHome() {
+        val games = mapped().games
+        val hero = Spotlight.featured(games, fixtureNow)!!
+        assertEquals(Sport.FOOTBALL, hero.sport)
+        assertTrue(hero.isPostseason)
+        assertEquals("cofi", hero.home.school.id)
+        assertEquals(listOf("NAIA Football Championship Series"), Spotlight.postseasonEvents(games, fixtureNow).map { it.name })
+        assertEquals(Sport.FOOTBALL, Spotlight.sportOrder(games, fixtureNow).first())
+    }
+
+    @Test fun standingsParserReadsRealTable() {
+        val table = StandingsParser.parse(fixture("standings-mbball.html"), Sport.MENS_BASKETBALL, SampleData.schools)!!
+        assertEquals("2026-27", table.season)
+        assertTrue(table.rows.size >= 8)
+        val tech = table.rows.first { it.school.id == "mtech" }
+        assertEquals("1-0", tech.conferenceRecord)
+        assertEquals("7-0", tech.overallRecord)
+        assertEquals(6, tech.rank)
+    }
+
+    @Test fun boxScore() {
+        val box = BoxscoreParser.parse(fixture("boxscore-wbball.html"))!!
+        assertEquals(listOf("Valley City State", "Mayville State"), box.teams.map { it.name })
+        assertEquals("25-59", box.team("Valley City State")!!.values["FG"])
+        assertNull(box.team("Valley City State")!!.values["MIN"])
+        assertEquals("36", box.team("Mayville State")!!.values["REB"])
+        assertEquals("Liz Lukken — 23 PTS, 3 REB", box.teams[0].topScorer)
+        assertEquals(listOf("1", "2", "3", "4"), box.periodHeaders)
+        assertEquals(listOf("9", "23", "16", "21"), box.lineRows[0].periods)
+        assertEquals("69", box.lineRows[0].total)
+        val points = box.statLines("Valley City State", "Mayville State").first { it.label == "Points" }
+        assertEquals("69", points.away)
+        assertEquals("58", points.home)
+    }
+
+    @Test fun streamMapAppliesSchoolAndGameOverrides() {
+        val map = StreamMap.parse(
+            """{"_readme":"x","schools":{"mtech":"https://s.example.com/tech.m3u8"},"games":{"fc-2":"https://s.example.com/special.m3u8"}}"""
+        )!!
+        fun game(id: String, home: School, away: School) =
+            Game(id, Sport.MENS_BASKETBALL, GameTeamSide(home), GameTeamSide(away), fixtureNow, GameStatus.LIVE)
+        val out = map.apply(listOf(
+            game("fc-1", SampleData.montanaTech, SampleData.carroll),
+            game("fc-2", SampleData.carroll, SampleData.montanaTech),
+            game("fc-3", SampleData.carroll, SampleData.montanaTech),
+        ))
+        assertEquals("https://s.example.com/tech.m3u8", out[0].hlsURL)
+        assertEquals("https://s.example.com/special.m3u8", out[1].hlsURL)
+        assertNull(out[2].hlsURL)
+    }
+
+    private val georgetown = School("opp-georgetown", "Georgetown", "", "GEO", "FC681A", "FFFFFF")
+
+    private fun rockyGame(home: School, away: School, day: String = "2026-11-29T19:30:00Z") =
+        Game("fc-live", Sport.MENS_BASKETBALL, GameTeamSide(home), GameTeamSide(away), Instant.parse(day),
+            GameStatus.LIVE, "In Progress", isConference = false,
+            liveStatsURL = "https://gobattlinbears.com/sidearmstats/mbball/summary")
+
+    @Test fun liveStatsFinalGame() {
+        val live = LiveStatsParser.parse(fixture("sidearm-mbball-final.json"))!!
+        assertTrue(live.hasStarted && live.isComplete && !live.isLive)
+        assertEquals("Final", live.statusText)
+        assertEquals("Rocky Mountain College", live.home.name)
+        assertEquals(62, live.home.score)
+        assertEquals(56, live.away.score)
+        assertEquals(listOf("33", "29"), live.home.periodScores)
+        assertEquals(listOf("1", "2"), live.periodHeaders)
+
+        assertEquals("21-48", live.statLines.first { it.label == "Field Goals" }.away)
+        assertEquals("Royce Robinson", live.home.leaders.first().player)
+        assertEquals("2nd Half 0:07", live.recentPlays.first().time)
+        assertEquals("56-62", live.recentPlays[2].score)
+    }
+
+    @Test fun liveStatsMatchingAndOrientation() {
+        val live = LiveStatsParser.parse(fixture("sidearm-mbball-final.json"))!!
+        assertEquals(62, LiveStatsParser.stats(live, rockyGame(SampleData.rockyMountain, georgetown))!!.home.score)
+        val flipped = LiveStatsParser.stats(live, rockyGame(georgetown, SampleData.rockyMountain))!!
+        assertEquals(56, flipped.home.score)
+        assertEquals("62-56", flipped.recentPlays[2].score)
+        assertNull(LiveStatsParser.stats(live, rockyGame(SampleData.rockyMountain, georgetown, "2026-12-05T02:00:00Z")))
+
+        val inProgress = live.copy(isComplete = false, period = 2, clockSeconds = 522)
+        assertEquals("8:42 · 2nd Half", inProgress.statusText)
+        assertEquals("8:42 · 2OT", inProgress.copy(period = 4).statusText)
+        assertEquals(GameStatus.LIVE, inProgress.apply(rockyGame(SampleData.rockyMountain, georgetown)).status)
+    }
+
+    @Test fun liveStatsPregameLeavesGameAlone() {
+        val live = LiveStatsParser.parse(fixture("sidearm-football-pregame.json"))!!
+        assertFalse(live.hasStarted)
+        assertEquals("Pregame", live.statusText)
+        val g = rockyGame(SampleData.montanaTech, georgetown)
+        assertEquals(g, live.apply(g))
+    }
+
+    @Test fun sidearmLinksAndFolders() {
+        val link = "https://www.umwbulldogs.com/sidearmstats/wbball/summary"
+        assertTrue(SidearmLiveStats.isSidearmLink(link))
+        assertEquals("wbball", SidearmLiveStats.sportFolder(link))
+        assertEquals("umwbulldogs.com", SidearmLiveStats.host(link))
+        assertFalse(SidearmLiveStats.isSidearmLink("https://naiastats.prestosports.com/sports/mbkb/2026-27/boxscores/x.xml"))
+        assertEquals("rockymountain", SidearmLiveStats.folderName("""<script>window.livestats_foldername = "rockymountain";</script>"""))
+        assertTrue(mapped().games.any { it.hasLiveStats })
+    }
+
+    @Test fun newsRSSParses() {
+        val items = RSSParser.parse(fixture("news.rss"))
+        assertTrue(items.isNotEmpty())
+        assertTrue(items.any { it.link?.startsWith("http") == true })
+    }
+
+    @Test fun doubleheaderPairsWomenAndMen() {
+        val zone = ZoneId.of("America/Denver")
+        val w = Game("w", Sport.WOMENS_BASKETBALL, GameTeamSide(SampleData.montanaTech), GameTeamSide(SampleData.carroll),
+            Instant.parse("2027-01-15T00:30:00Z"), GameStatus.UPCOMING)
+        val m = w.copy(id = "m", sport = Sport.MENS_BASKETBALL, date = Instant.parse("2027-01-15T02:30:00Z"))
+        assertEquals(listOf("w", "m"), Doubleheader.pair(m, listOf(m, w), zone)!!.map { it.id })
+        val volleyball = w.copy(id = "v", sport = Sport.VOLLEYBALL)
+        assertNull(Doubleheader.pair(volleyball, listOf(volleyball, m), zone))
+        assertEquals(listOf(Sport.WOMENS_BASKETBALL, Sport.MENS_BASKETBALL),
+            Doubleheader.pair(SampleData.liveGame, SampleData.allGames)!!.map { it.sport })
+    }
+
+    @Test fun sampleDataMembership() {
+        val affiliates = SampleData.footballAffiliateIDs
+        assertEquals(17, SampleData.schools.size)
+        val hoops = setOf(Sport.MENS_BASKETBALL, Sport.WOMENS_BASKETBALL)
+        for (g in SampleData.allGames.filter { it.sport in hoops }) {
+            assertFalse(g.home.school.id in affiliates || g.away.school.id in affiliates)
+        }
+        val fb = SampleData.footballStandings
+        assertTrue(affiliates.all { id -> fb.rows.any { it.school.id == id } })
+        assertEquals(7, fb.rows.count { it.division == "West" })
+        assertEquals(7, fb.rows.count { it.division == "East" })
+    }
+
+    @Test fun youTubeIDs() {
+        assertEquals("dQw4w9WgXcQ", youTubeVideoID("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+        assertEquals("dQw4w9WgXcQ", youTubeVideoID("https://youtu.be/dQw4w9WgXcQ"))
+        assertEquals("dQw4w9WgXcQ", youTubeVideoID("https://www.youtube.com/live/dQw4w9WgXcQ?si=x"))
+        assertNull(youTubeVideoID("https://www.youtube.com/@MontanaTechAthletics/streams"))
+    }
+}
