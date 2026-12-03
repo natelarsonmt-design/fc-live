@@ -23,7 +23,12 @@ android/.../data/Api.kt). Both are `nil`/`null` until the relay is deployed.
     npx wrangler login     # opens Cloudflare in the browser; you sign in
     npx wrangler deploy    # prints https://homestand-feeds.<you>.workers.dev
 
-Then put that URL in both apps' relay constants.
+Live at **https://homestand-feeds.homestand-feeds.workers.dev** (set in
+`Shared/DataService.swift` `FCSportsAPI.relay` and Android's `Api.kt`
+`FCSportsAPI.RELAY`). Redeploying keeps the same URL.
+
+On Windows PowerShell, type `npx.cmd` instead of `npx` (the default
+script policy blocks `npx.ps1`).
 
 ## Add a conference
 

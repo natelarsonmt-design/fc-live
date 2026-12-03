@@ -198,7 +198,7 @@ enum FCSportsAPI {
     /// It asks each conference site at most once a minute for every app user,
     /// instead of every phone asking every 90 seconds. nil = ask the
     /// conference site directly. Keep in step with Android's FCSportsAPI.RELAY.
-    static let relay: URL? = nil
+    static let relay: URL? = URL(string: "https://homestand-feeds.homestand-feeds.workers.dev")
 
     /// All games for every sport and school: two weeks back, four weeks out.
     /// From the relay when it answers, else straight from the conference site.

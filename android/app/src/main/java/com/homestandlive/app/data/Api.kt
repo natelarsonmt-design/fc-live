@@ -46,7 +46,7 @@ object FCSportsAPI {
      *  It asks each conference site at most once a minute for every app user,
      *  instead of every phone asking every 90 seconds. null = ask the
      *  conference site directly. Keep in step with FCSportsAPI.relay (Swift). */
-    val RELAY: String? = null
+    val RELAY: String? = "https://homestand-feeds.homestand-feeds.workers.dev"
 
     /** All games for every sport and school: two weeks back, four weeks out.
      *  From the relay when it answers, else straight from the conference site. */
