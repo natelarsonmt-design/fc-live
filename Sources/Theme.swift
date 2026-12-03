@@ -8,7 +8,7 @@ import SwiftUI
 enum Brand {
     static let name = "Homestand Live"
     static let wordmark = "HOMESTAND"
-    static let tagline = "Small-college sports on your TV"
+    static let tagline = "Small-college sports, wherever you watch"
 
     /// Official school / conference logos stay off until licensed; schools
     /// show as color monogram badges instead.

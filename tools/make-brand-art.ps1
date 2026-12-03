@@ -250,7 +250,7 @@ public static class BrandArt {
                 g.DrawString("HOMESTAND", f, b, tx, cy - h * 0.25f);
             using (var f2 = new Font("Segoe UI Semibold", h * 0.055f, FontStyle.Regular, GraphicsUnit.Pixel))
             using (var b2 = new SolidBrush(Color.FromArgb(190, Color.White)))
-                g.DrawString("SMALL-COLLEGE SPORTS ON YOUR TV", f2, b2, tx + h * 0.012f, cy + h * 0.02f);
+                g.DrawString("SMALL-COLLEGE SPORTS, WHEREVER YOU WATCH", f2, b2, tx + h * 0.012f, cy + h * 0.02f);
             g.Dispose(); SaveOpaque(bmp, file);
         }
     }

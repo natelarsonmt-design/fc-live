@@ -1,6 +1,6 @@
-# Homestand Live — small-college sports on Apple TV
+# Homestand Live — small-college sports, wherever you watch
 
-An independent tvOS app for small-college sports: live games, scores,
+An independent app for small-college sports (Apple TV first): live games, scores,
 live stats, schedules, standings, and news. The Frontier Conference is the
 first conference covered (data from fcsports.org and SIDEARM Stats); more
 NAIA conferences are planned. UI modeled on the Plex Apple TV app
