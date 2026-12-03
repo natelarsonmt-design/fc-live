@@ -16,6 +16,13 @@ into `Sources/Assets.xcassets`; `tools/brand-preview.png` shows the result.
 The Xcode project/target are still named `FCLive` internally; the app's
 display name is Homestand Live and its bundle ID is `com.homestandlive.app`.
 
+## Website
+
+`docs/` is the HomestandLIVE website (home, privacy policy, support), static
+HTML/CSS styled like the app, served by GitHub Pages from `main` / `docs`.
+Its privacy and support pages are the URLs App Store Connect asks for.
+Custom domain: homestandlive.com (add `docs/CNAME` once DNS points at GitHub).
+
 ## Building (on any Mac — including a cloud Mac)
 
 `FCLive.xcodeproj` is committed, so no tooling is needed:
