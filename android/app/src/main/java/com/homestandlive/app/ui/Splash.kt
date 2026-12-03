@@ -35,9 +35,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Launch: the logo punches in, then a bass boom (with a heavy haptic) as the
- * camera zooms through the home plate into Home. Same motion and sound as
- * the iPhone app (iOS/HomestandApp.swift PhoneSplash). The boom follows the
+ * Launch: the home-plate logo on its own punches in and holds for two
+ * seconds, then a bass boom (with a heavy haptic) as the camera zooms through
+ * the plate into the conference selector. Same motion and sound as the
+ * iPhone app (iOS/HomestandApp.swift PhoneSplash). The boom follows the
  * ringer: silent and vibrate modes skip it. "Remove animations" skips the zoom.
  */
 @Composable
@@ -51,7 +52,7 @@ fun LaunchSplash(done: () -> Unit) {
     LaunchedEffect(Unit) {
         val boom = LaunchBoom(ctx)
         launch { shown.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow)) }
-        delay(950)
+        delay(2000)
         boom.play()
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         zoom.animateTo(1f, tween(if (reduceMotion) 350 else 700, easing = EaseIn))
@@ -75,22 +76,14 @@ fun LaunchSplash(done: () -> Unit) {
                 .graphicsLayer {
                     val s = shown.value
                     val punch = 0.82f + 0.18f * s
-                    val scale = if (reduceMotion) punch else punch + z * 21f
+                    val scale = if (reduceMotion) punch else punch + z * 24f
                     scaleX = scale
                     scaleY = scale
                     alpha = s.coerceIn(0f, 1f)
-                    transformOrigin = TransformOrigin(0.14f, 0.42f)
+                    transformOrigin = TransformOrigin(0.5f, 0.42f)
                 },
         ) {
-            BrandLockup(height = 64.dp)
-            Text(
-                Brand.TAGLINE.uppercase(),
-                color = HS.textSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 2.sp,
-                modifier = Modifier.graphicsLayer { alpha = 1f - z },
-            )
+            BrandMark(150.dp)
         }
     }
 }

@@ -1,0 +1,76 @@
+package com.homestandlive.app.model
+
+import java.time.ZoneId
+
+// Conferences. Homestand Live covers small-college conferences one at a
+// time: each runs the same SIDEARM site platform, so the same feeds (calendar
+// JSON, standings pages, RSS) work for every conference once its schools are
+// mapped. Port of Shared/Conference.swift; keep the two in step.
+
+data class Conference(
+    val id: String,
+    val name: String,
+    val shortName: String,
+    val abbreviation: String,
+    /** The conference website, e.g. "fcsports.org". */
+    val host: String,
+    val region: String,
+    val colorHex: String,
+    val timeZone: ZoneId,
+    /** Feed school_id → app school id. */
+    val schoolIDs: Map<Int, String>,
+    /** Schools that play every conference sport. */
+    val fullMembers: Set<String>,
+    /** Schools that play only some of this conference's sports. */
+    val affiliates: Map<String, Set<Sport>>,
+    /** "Football affiliates", "Soccer affiliates". */
+    val affiliateLabel: String,
+) {
+    val baseURL get() = "https://$host"
+}
+
+object Conferences {
+    val frontier = Conference(
+        id = "frontier",
+        name = "Frontier Conference",
+        shortName = "Frontier",
+        abbreviation = "FC",
+        host = "fcsports.org",
+        region = "Montana · Idaho · Oregon · the Dakotas",
+        colorHex = "1F4E8C",
+        timeZone = ZoneId.of("America/Denver"),
+        schoolIDs = mapOf(
+            1 to "cofi", 2 to "carroll", 3 to "umw", 4 to "uprov", 6 to "rocky",
+            7 to "eou", 8 to "mtech", 9 to "sou", 11 to "msun", 13 to "acu",
+            14 to "bell", 15 to "dakst", 16 to "bsc", 17 to "dsu", 18 to "msu",
+            19 to "vcsu", 20 to "simpson",
+        ),
+        fullMembers = setOf("bell", "bsc", "carroll", "dakst", "dsu", "msu", "mtech", "umw", "msun", "uprov", "rocky", "vcsu"),
+        affiliates = listOf("acu", "cofi", "eou", "simpson", "sou").associateWith { setOf(Sport.FOOTBALL) },
+        affiliateLabel = "Football affiliates",
+    )
+
+    val cascade = Conference(
+        id = "cascade",
+        name = "Cascade Collegiate Conference",
+        shortName = "Cascade",
+        abbreviation = "CCC",
+        host = "cascadeconference.org",
+        region = "Oregon · Washington · Idaho",
+        colorHex = "2E7D5B",
+        timeZone = ZoneId.of("America/Los_Angeles"),
+        schoolIDs = mapOf(
+            3 to "wpc", 4 to "nu", 6 to "oit", 7 to "sou", 8 to "eou", 9 to "tesc",
+            10 to "corban", 11 to "cofi", 18 to "lcsc", 21 to "wwu", 22 to "carroll",
+            23 to "rocky", 35 to "bushnell",
+        ),
+        fullMembers = setOf("bushnell", "cofi", "corban", "eou", "tesc", "lcsc", "nu", "oit", "sou", "wwu", "wpc"),
+        affiliates = listOf("carroll", "rocky", "uprov").associateWith { setOf(Sport.MENS_SOCCER, Sport.WOMENS_SOCCER) },
+        affiliateLabel = "Soccer affiliates",
+    )
+
+    /** Every conference with live data, in wheel order. */
+    val all = listOf(frontier, cascade)
+
+    fun byId(id: String?) = all.firstOrNull { it.id == id }
+}

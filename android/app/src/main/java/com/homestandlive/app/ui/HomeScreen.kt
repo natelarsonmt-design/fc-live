@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,10 +56,20 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     openGame: (Game) -> Unit,
     openStory: (NewsItem) -> Unit,
+    switchConference: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         CenterAlignedTopAppBar(
             title = { BrandLockup(height = 26.dp) },
+            navigationIcon = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 8.dp).clip(CircleShape).clickable(onClick = switchConference).padding(4.dp),
+                ) {
+                    ConferenceBadge(state.conference, 30.dp)
+                    Icon(Icons.Filled.ArrowDropDown, "Switch conference", tint = HS.textSecondary)
+                }
+            },
             actions = { CastButton() },
             colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = HS.background),
         )
@@ -72,6 +83,13 @@ fun HomeScreen(
                     item(key = "hero") {
                         HeroCard(state.current(hero), Modifier.padding(horizontal = 16.dp)) { openGame(hero) }
                     }
+                }
+                item(key = "conference") {
+                    Text(
+                        state.conference.name.uppercase(),
+                        color = HS.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp).clickable(onClick = switchConference),
+                    )
                 }
                 item(key = "cast") { CastHint(modifier = Modifier.padding(horizontal = 16.dp)) }
 

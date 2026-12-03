@@ -3,6 +3,8 @@ package com.homestandlive.app.data
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
 import com.homestandlive.app.model.GameTeamSide
+import com.homestandlive.app.model.Conference
+import com.homestandlive.app.model.Conferences
 import com.homestandlive.app.model.MOUNTAIN
 import com.homestandlive.app.model.School
 import com.homestandlive.app.model.Sport
@@ -101,19 +103,16 @@ object FeedParser {
 
 object FeedMapper {
 
-    /** fcsports.org school_id → app school id (SampleData). */
-    val memberSchoolIDs: Map<Int, String> = mapOf(
-        1 to "cofi", 2 to "carroll", 3 to "umw", 4 to "uprov", 6 to "rocky",
-        7 to "eou", 8 to "mtech", 9 to "sou", 11 to "msun", 13 to "acu",
-        14 to "bell", 15 to "dakst", 16 to "bsc", 17 to "dsu", 18 to "msu",
-        19 to "vcsu", 20 to "simpson",
-    )
+    /** Frontier feed school_id → app school id (see Conference.schoolIDs). */
+    val memberSchoolIDs: Map<Int, String> get() = Conferences.frontier.schoolIDs
 
     fun sport(shortname: String?): Sport? = when (shortname) {
         "football" -> Sport.FOOTBALL
         "mbball" -> Sport.MENS_BASKETBALL
         "wbball" -> Sport.WOMENS_BASKETBALL
         "wvball" -> Sport.VOLLEYBALL
+        "msoc" -> Sport.MENS_SOCCER
+        "wsoc" -> Sport.WOMENS_SOCCER
         "baseball" -> Sport.BASEBALL
         "softball" -> Sport.SOFTBALL
         else -> null
@@ -123,17 +122,18 @@ object FeedMapper {
     fun liveWindow(sport: Sport): Duration = when (sport) {
         Sport.FOOTBALL -> Duration.ofHours(4)
         Sport.BASEBALL, Sport.SOFTBALL -> Duration.ofMinutes(210)
+        Sport.MENS_SOCCER, Sport.WOMENS_SOCCER -> Duration.ofMinutes(135)
         else -> Duration.ofMinutes(165)
     }
 
     private val isoLocal = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
 
-    fun date(row: FeedGame): Instant? {
+    fun date(row: FeedGame, zone: java.time.ZoneId = MOUNTAIN): Instant? {
         row.dateUTC?.let { s ->
             runCatching { return LocalDateTime.parse(s.take(19), isoLocal).toInstant(ZoneOffset.UTC) }
         }
         row.date?.let { s ->
-            runCatching { return LocalDateTime.parse(s.take(19), isoLocal).atZone(MOUNTAIN).toInstant() }
+            runCatching { return LocalDateTime.parse(s.take(19), isoLocal).atZone(zone).toInstant() }
         }
         return null
     }
@@ -141,17 +141,33 @@ object FeedMapper {
     data class Catalog(val schools: List<School>, val games: List<Game>)
 
     /** Maps the raw feed into enriched schools + deduplicated games. */
-    fun mapCatalog(feed: List<FeedGame>, base: List<School>, now: Instant = Instant.now()): Catalog {
+    fun mapCatalog(
+        feed: List<FeedGame>,
+        base: List<School>,
+        now: Instant = Instant.now(),
+        conference: Conference = Conferences.frontier,
+    ): Catalog {
         val byID = base.associateBy { it.id }.toMutableMap()
+        val idMap = conference.schoolIDs.toMutableMap()
+        fun dateOf(row: FeedGame) = date(row, conference.timeZone)
+        // Schools missing from the id map are matched by name (e.g. a soccer
+        // affiliate that only appears in season).
+        for (row in feed) {
+            val fs = row.school ?: continue
+            val presto = fs.id ?: continue
+            if (presto in idMap) continue
+            val title = fs.title?.trim() ?: continue
+            base.firstOrNull { it.name.equals(title, ignoreCase = true) }?.let { idMap[presto] = it.id }
+        }
 
         // Pass 1: enrich member schools with live colors, logos, records.
         for (row in feed) {
             val fs = row.school ?: continue
             val presto = fs.id ?: continue
-            val appID = memberSchoolIDs[presto] ?: "fc$presto"
+            val appID = idMap[presto] ?: "${conference.id}-$presto"
             var school = byID[appID] ?: School(
                 id = appID,
-                name = fs.title ?: "School $presto",
+                name = fs.title?.trim() ?: "School $presto",
                 nickname = fs.mascot ?: "",
                 abbreviation = fs.abbreviation ?: abbreviation(fs.title ?: "FC"),
                 colorHex = "4FA3E3",
@@ -167,7 +183,7 @@ object FeedMapper {
         val schools = base.map { byID[it.id] ?: it }.toMutableList()
         for (school in byID.values) if (schools.none { it.id == school.id }) schools.add(school)
         schools.sortBy { it.name }
-        val byPresto = memberSchoolIDs.mapNotNull { (presto, appID) -> byID[appID]?.let { presto to it } }.toMap()
+        val byPresto = idMap.mapNotNull { (presto, appID) -> byID[appID]?.let { presto to it } }.toMap()
 
         fun pairKey(row: FeedGame, sport: Sport, date: Instant, presto: Int): String? {
             val opp = row.opponent?.id ?: return null
@@ -178,10 +194,10 @@ object FeedMapper {
         // Either school's copy may carry the SIDEARM live-stats link.
         val sidearmLinks = mutableMapOf<String, String>()
         for (row in feed) {
-            val link = cleanURL(row.statsURL) ?: continue
+            val link = cleanURL(row.statsURL, conference) ?: continue
             if (!SidearmLiveStats.isSidearmLink(link)) continue
             val sport = sport(row.sportShortname) ?: continue
-            val date = date(row) ?: continue
+            val date = dateOf(row) ?: continue
             val presto = row.school?.id ?: continue
             val key = pairKey(row, sport, date, presto) ?: continue
             sidearmLinks.putIfAbsent(key, link)
@@ -194,7 +210,7 @@ object FeedMapper {
 
         for (row in ordered) {
             val sport = sport(row.sportShortname) ?: continue
-            val date = date(row) ?: continue
+            val date = dateOf(row) ?: continue
             val fs = row.school ?: continue
             val presto = fs.id ?: continue
             val schoolSide = byPresto[presto] ?: continue
@@ -232,8 +248,8 @@ object FeedMapper {
             val oppTeam = GameTeamSide(opponent, oppScore, null, null)
             val schoolIsHome = row.locationIndicator == "H"
 
-            val liveStats = cleanURL(row.statsURL)
-            val boxscore = cleanURL(row.boxscoreURL)
+            val liveStats = cleanURL(row.statsURL, conference)
+            val boxscore = cleanURL(row.boxscoreURL, conference)
             val sidearm = key?.let { sidearmLinks[it] }
                 ?: liveStats?.takeIf { SidearmLiveStats.isSidearmLink(it) }
 
@@ -251,11 +267,11 @@ object FeedMapper {
                         else -> null
                     },
                     venue = row.location,
-                    videoURL = cleanURL(row.videoURL),
+                    videoURL = cleanURL(row.videoURL, conference),
                     statsURL = if (status == GameStatus.FINISHED) (boxscore ?: liveStats) else liveStats,
                     isConference = row.isConference ?: false,
                     liveStatsURL = sidearm,
-                    postseason = postseasonName(row),
+                    postseason = postseasonName(row, sport),
                     isExhibition = row.type == "S",
                 )
             )
@@ -265,12 +281,22 @@ object FeedMapper {
     }
 
     /** "NAIA Football Championship Series" for postseason rows, else null. */
-    fun postseasonName(row: FeedGame): String? {
+    fun postseasonName(row: FeedGame, sport: Sport? = null): String? {
         val title = row.tournamentTitle?.trim()
         if (row.type != "P" && title.isNullOrEmpty()) return null
-        if (title.isNullOrEmpty()) return "Postseason"
+        if (title.isNullOrEmpty()) return withSport("Postseason", sport)
         val cleaned = title.replace(Regex("^\\d{4}(-\\d{2,4})?\\s+"), "")
-        return cleaned.ifEmpty { title }
+        return withSport(cleaned.ifEmpty { title }, sport)
+    }
+
+    private val sportWords = listOf("football", "basketball", "volleyball", "soccer", "baseball", "softball", "golf", "track", "cross country")
+
+    /** "NAIA Championships" says nothing about the sport when several are on
+     *  at once, so name it: "NAIA Volleyball Championships",
+     *  "Men's Soccer · Postseason". Names that already say it stay as they are. */
+    fun withSport(name: String, sport: Sport?): String {
+        if (sport == null || sportWords.any { it in name.lowercase() }) return name
+        return if (name.startsWith("NAIA ")) "NAIA ${sport.title} ${name.removePrefix("NAIA ")}" else "${sport.title} · $name"
     }
 
     fun abbreviation(title: String): String {
@@ -279,10 +305,10 @@ object FeedMapper {
         return title.take(4).uppercase()
     }
 
-    fun cleanURL(raw: String?): String? {
+    fun cleanURL(raw: String?, conference: Conference = Conferences.frontier): String? {
         var s = raw?.trim().orEmpty()
         if (s.isEmpty()) return null
-        if (s.startsWith("/")) s = "https://fcsports.org$s"
+        if (s.startsWith("/")) s = conference.baseURL + s
         val uri = runCatching { URI(s.replace(" ", "%20")) }.getOrNull() ?: return null
         if (uri.scheme?.startsWith("http") != true) return null
         return s
@@ -335,7 +361,11 @@ object StandingsParser {
             val schoolCell = cells[0]
             val rank = Regex("\\(#(\\d+)\\)").find(schoolCell)?.groupValues?.get(1)?.toIntOrNull()
             var name = stripTags(schoolCell).replace(Regex("\\s*\\(#\\d+\\)"), "")
-            val clinched = name.contains("✻") || name.endsWith("*")
+            // Frontier marks champions with ✻ or *; Cascade appends x/y/z
+            // letters (y = regular-season title).
+            val marks = Regex("\\s+([xyz]{1,3})$").find(name)?.groupValues?.get(1).orEmpty()
+            val clinched = name.contains("✻") || name.endsWith("*") || "y" in marks
+            if (marks.isNotEmpty()) name = name.dropLast(marks.length)
             name = name.replace("✻", "").replace("*", "").trim()
             if (name.isEmpty()) continue
 

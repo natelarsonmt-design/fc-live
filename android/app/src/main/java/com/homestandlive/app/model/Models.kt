@@ -16,6 +16,8 @@ enum class Sport(val title: String, val calendarPath: String?) {
     MENS_BASKETBALL("Men's Basketball", "mbball"),
     WOMENS_BASKETBALL("Women's Basketball", "wbball"),
     VOLLEYBALL("Volleyball", "wvball"),
+    MENS_SOCCER("Men's Soccer", "msoc"),
+    WOMENS_SOCCER("Women's Soccer", "wsoc"),
     BASEBALL("Baseball", "baseball"),
     SOFTBALL("Softball", "softball"),
     MENS_GOLF("Men's Golf", "mgolf"),
@@ -29,6 +31,7 @@ enum class Sport(val title: String, val calendarPath: String?) {
             FOOTBALL -> 100.0
             MENS_BASKETBALL, WOMENS_BASKETBALL -> 70.0
             VOLLEYBALL -> 55.0
+            MENS_SOCCER, WOMENS_SOCCER -> 50.0
             BASEBALL, SOFTBALL -> 45.0
             else -> 30.0
         }
@@ -45,6 +48,10 @@ enum class Sport(val title: String, val calendarPath: String?) {
             VOLLEYBALL -> listOf(
                 Window(815, 910, SeasonPhase.EARLY), Window(911, 1031, SeasonPhase.REGULAR),
                 Window(1101, 1125, SeasonPhase.STRETCH), Window(1126, 1210, SeasonPhase.POSTSEASON),
+            )
+            MENS_SOCCER, WOMENS_SOCCER -> listOf(
+                Window(820, 910, SeasonPhase.EARLY), Window(911, 1025, SeasonPhase.REGULAR),
+                Window(1026, 1112, SeasonPhase.STRETCH), Window(1113, 1210, SeasonPhase.POSTSEASON),
             )
             MENS_BASKETBALL, WOMENS_BASKETBALL -> listOf(
                 Window(1025, 1130, SeasonPhase.EARLY), Window(1201, 131, SeasonPhase.REGULAR),

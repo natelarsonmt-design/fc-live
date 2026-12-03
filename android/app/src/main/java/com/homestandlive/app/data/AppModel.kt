@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.homestandlive.app.model.Conference
+import com.homestandlive.app.model.Conferences
 import com.homestandlive.app.model.Doubleheader
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
@@ -13,6 +15,7 @@ import com.homestandlive.app.model.School
 import com.homestandlive.app.model.Sport
 import com.homestandlive.app.model.Spotlight
 import com.homestandlive.app.model.StandingsTable
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -24,9 +27,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
 
-/** Everything the screens show. Starts with sample data, then refreshes
- *  from fcsports.org; sample data stays as the fallback. */
+/** Everything the screens show for the selected conference. Starts with
+ *  that conference's sample data, then refreshes from its website. */
 data class AppState(
+    val conference: Conference = Conferences.frontier,
     val games: List<Game> = SampleData.allGames,
     val news: List<NewsItem> = SampleData.news,
     val standings: List<StandingsTable> = SampleData.standings,
@@ -45,19 +49,41 @@ data class AppState(
     fun current(game: Game) = games.firstOrNull { it.id == game.id } ?: game
     fun game(id: String) = games.firstOrNull { it.id == id }
     fun doubleheader(game: Game) = Doubleheader.pair(game, games)
+
+    companion object {
+        fun sample(conference: Conference): AppState {
+            val set = SampleData.forConference(conference)
+            return AppState(conference, set.games, set.news, set.standings, set.schools)
+        }
+    }
 }
 
 /** Port of AppModel (DataService.swift) as a ViewModel. */
 class AppModel(app: Application) : AndroidViewModel(app) {
-    private val _state = MutableStateFlow(AppState())
+    private val prefs = app.getSharedPreferences("homestand", Context.MODE_PRIVATE)
+
+    private val _state = MutableStateFlow(AppState.sample(Conferences.byId(prefs.getString(LAST_CONFERENCE, null)) ?: Conferences.frontier))
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     val favorites = FavoritesStore(app)
+    val conferenceFavorites = FavoritesStore(app, key = "favoriteConferences")
 
-    init {
-        // Same cadence as the Apple apps: every 90 s while a game is live,
-        // every 10 minutes otherwise.
-        viewModelScope.launch {
+    private var loop: Job? = null
+
+    init { startRefreshing() }
+
+    /** Switch conferences: sample data at once, then that conference's live feeds. */
+    fun select(conference: Conference) {
+        prefs.edit().putString(LAST_CONFERENCE, conference.id).apply()
+        if (conference.id == _state.value.conference.id) return
+        _state.value = AppState.sample(conference)
+        startRefreshing()
+    }
+
+    /** Every 90 s while a game is live, every 10 minutes otherwise (as on Apple). */
+    private fun startRefreshing() {
+        loop?.cancel()
+        loop = viewModelScope.launch {
             while (true) {
                 refresh()
                 delay(if (_state.value.liveGames.isEmpty()) 600_000L else 90_000L)
@@ -70,80 +96,90 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun refresh() {
+        val conference = _state.value.conference
         if (_state.value.refreshing) return
         _state.update { it.copy(refreshing = true) }
         try {
             coroutineScope {
-                val newsFetch = async { FCSportsAPI.fetchNews() }
+                val newsFetch = async { FCSportsAPI.fetchNews(conference) }
 
-                val feed = FCSportsAPI.fetchCalendar()
-                if (feed != null) {
-                    val mapped = FeedMapper.mapCatalog(feed, _state.value.schools)
+                FCSportsAPI.fetchCalendar(conference)?.let { feed ->
+                    val mapped = FeedMapper.mapCatalog(feed, _state.value.schools, conference = conference)
                     if (mapped.games.isNotEmpty()) {
-                        _state.update { it.copy(schools = mapped.schools, games = mapped.games, usingLiveData = true) }
-                        refreshStandings(mapped.games.map { it.sport }.toSet())
+                        update(conference) { it.copy(schools = mapped.schools, games = mapped.games, usingLiveData = true) }
+                        refreshStandings(conference, mapped.games.map { it.sport }.toSet())
                     }
                 }
 
-                FCSportsAPI.fetchStreamMap()?.let { map -> _state.update { it.copy(games = map.apply(it.games)) } }
+                FCSportsAPI.fetchStreamMap()?.let { map -> update(conference) { it.copy(games = map.apply(it.games)) } }
 
-                refreshLiveScores()
+                refreshLiveScores(conference)
 
-                newsFetch.await()?.takeIf { it.isNotEmpty() }?.let { items -> _state.update { it.copy(news = items) } }
+                newsFetch.await()?.takeIf { it.isNotEmpty() }?.let { items -> update(conference) { it.copy(news = items) } }
             }
-            _state.update { it.copy(lastRefreshed = Instant.now()) }
+            update(conference) { it.copy(lastRefreshed = Instant.now()) }
         } finally {
             _state.update { it.copy(refreshing = false) }
         }
     }
 
+    /** Applies a change only if the user hasn't switched conferences meanwhile. */
+    private fun update(conference: Conference, change: (AppState) -> AppState) {
+        _state.update { if (it.conference.id == conference.id) change(it) else it }
+    }
+
     /** Real score + clock for in-progress games from SIDEARM Stats. */
-    private suspend fun refreshLiveScores() = coroutineScope {
+    private suspend fun refreshLiveScores(conference: Conference) = coroutineScope {
         val candidates = _state.value.games.filter { it.status == GameStatus.LIVE && it.hasLiveStats }
         if (candidates.isEmpty()) return@coroutineScope
         val results = candidates.map { g -> async { g.id to SidearmLiveStats.fetch(g) } }.awaitAll()
             .mapNotNull { (id, s) -> s?.let { id to it } }.toMap()
         if (results.isEmpty()) return@coroutineScope
-        _state.update { st -> st.copy(games = st.games.map { g -> results[g.id]?.apply(g) ?: g }) }
+        update(conference) { st -> st.copy(games = st.games.map { g -> results[g.id]?.apply(g) ?: g }) }
     }
 
-    private suspend fun refreshStandings(sports: Set<Sport>) {
+    private suspend fun refreshStandings(conference: Conference, sports: Set<Sport>) {
         val tables = Sport.entries.filter { it in sports }.mapNotNull { sport ->
-            val html = FCSportsAPI.fetchStandingsHTML(sport) ?: return@mapNotNull null
+            val html = FCSportsAPI.fetchStandingsHTML(conference, sport) ?: return@mapNotNull null
             StandingsParser.parse(html, sport, _state.value.schools)
         }
         if (tables.isEmpty()) return
         // Carry national ranks from the standings onto scoreboard rows.
         val ranks = mutableMapOf<String, Int>()
         for (t in tables) for (r in t.rows) r.rank?.let { ranks["${t.sport}|${r.school.id}"] = it }
-        _state.update { st ->
+        update(conference) { st ->
             st.copy(
                 standings = tables,
                 games = st.games.map { g ->
                     g.copy(
-                        home = g.home.copy(rank = ranks["${g.sport}|${g.home.school.id}"]),
-                        away = g.away.copy(rank = ranks["${g.sport}|${g.away.school.id}"]),
+                        home = g.home.copy(rank = ranks["${g.sport}|${g.home.school.id}"] ?: g.home.rank),
+                        away = g.away.copy(rank = ranks["${g.sport}|${g.away.school.id}"] ?: g.away.rank),
                     )
                 },
             )
         }
     }
+
+    companion object {
+        private const val LAST_CONFERENCE = "lastConference"
+    }
 }
 
-/** "My Teams": favorite schools, saved on this device only. */
-class FavoritesStore(context: Context) {
+/** A saved set of ids on this device: favorite schools ("My Teams") or
+ *  favorite conferences (the launch wheel). */
+class FavoritesStore(context: Context, private val key: String = "favorites") {
     private val prefs = context.getSharedPreferences("homestand", Context.MODE_PRIVATE)
-    private val _ids = MutableStateFlow(prefs.getStringSet(KEY, emptySet()).orEmpty().toSet())
+    private val _ids = MutableStateFlow(prefs.getStringSet(key, emptySet()).orEmpty().toSet())
     val ids: StateFlow<Set<String>> = _ids.asStateFlow()
 
-    fun toggle(school: School) {
-        _ids.update { if (school.id in it) it - school.id else it + school.id }
-        prefs.edit().putStringSet(KEY, _ids.value).apply()
+    fun toggle(school: School) = toggle(school.id)
+
+    fun toggle(id: String) {
+        _ids.update { if (id in it) it - id else it + id }
+        prefs.edit().putStringSet(key, _ids.value).apply()
     }
 
     companion object {
-        private const val KEY = "favorites"
-
         /** Favorites first, then by date (rows and the scoreboard). */
         fun prioritized(games: List<Game>, ids: Set<String>): List<Game> =
             games.sortedWith(compareByDescending<Game> { involves(it, ids) }.thenBy { it.date })

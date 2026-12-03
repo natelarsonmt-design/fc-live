@@ -1,6 +1,7 @@
 package com.homestandlive.app.ui
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,19 +46,33 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
     TEAMS("teams", "My Teams", Icons.Filled.Star),
 }
 
-/** The whole app: launch animation, then five tabs (Home, Scores, Standings,
+/** The whole app: launch animation into the conference selector, then five tabs (Home, Scores, Standings,
  *  News, My Teams) like the iPhone app, with game and story pages on top. */
 @Composable
 fun HomestandApp(model: AppModel) {
     var showSplash by rememberSaveable { mutableStateOf(true) }
+    var picking by rememberSaveable { mutableStateOf(true) }
+    var picked by rememberSaveable { mutableStateOf(false) }
+    val state by model.state.collectAsStateWithLifecycle()
+    val conferenceFavorites by model.conferenceFavorites.ids.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(HS.background)) {
-        MainTabs(model)
+        if (picking) {
+            BackHandler(enabled = picked) { picking = false }
+            ConferencePicker(
+                current = state.conference,
+                favorites = conferenceFavorites,
+                onToggleFavorite = { model.conferenceFavorites.toggle(it.id) },
+                onPick = { model.select(it); picking = false; picked = true },
+            )
+        } else {
+            MainTabs(model) { picking = true }
+        }
         if (showSplash) LaunchSplash { showSplash = false }
     }
 }
 
 @Composable
-private fun MainTabs(model: AppModel) {
+private fun MainTabs(model: AppModel, switchConference: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val favorites by model.favorites.ids.collectAsStateWithLifecycle()
     val nav = rememberNavController()
@@ -90,7 +105,7 @@ private fun MainTabs(model: AppModel) {
         },
     ) { padding ->
         NavHost(nav, startDestination = Tab.HOME.route, modifier = Modifier.padding(padding)) {
-            composable(Tab.HOME.route) { HomeScreen(state, favorites, model::refreshNow, openGame, openStory) }
+            composable(Tab.HOME.route) { HomeScreen(state, favorites, model::refreshNow, openGame, openStory, switchConference) }
             composable(Tab.SCORES.route) { ScoresScreen(state, favorites, model::refreshNow, openGame) }
             composable(Tab.STANDINGS.route) { StandingsScreen(state, favorites) }
             composable(Tab.NEWS.route) { NewsScreen(state, model::refreshNow, openStory) }

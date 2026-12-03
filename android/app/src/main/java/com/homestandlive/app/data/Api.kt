@@ -1,6 +1,6 @@
 package com.homestandlive.app.data
 
-import com.homestandlive.app.model.MOUNTAIN
+import com.homestandlive.app.model.Conference
 import com.homestandlive.app.model.NewsItem
 import com.homestandlive.app.model.Sport
 import kotlinx.coroutines.Dispatchers
@@ -37,31 +37,31 @@ object Http {
         }
 }
 
-// MARK: - fcsports.org endpoints (port of FCSportsAPI in DataService.swift)
+// MARK: - Conference site endpoints (port of FCSportsAPI in DataService.swift).
+// Every conference runs the same SIDEARM platform, so only the host changes.
 
 object FCSportsAPI {
-    private const val BASE = "https://fcsports.org"
 
     /** All games for every sport and school: two weeks back, four weeks out.
      *  Service quirk: `school_id` must be literal 0, never empty. */
-    suspend fun fetchCalendar(now: Instant = Instant.now()): List<FeedGame>? {
-        val day = DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(MOUNTAIN)
+    suspend fun fetchCalendar(conference: Conference, now: Instant = Instant.now()): List<FeedGame>? {
+        val day = DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(conference.timeZone)
         val start = day.format(now.minus(Duration.ofDays(14)))
         val end = day.format(now.plus(Duration.ofDays(28)))
-        val url = "$BASE/services/responsive-calendar.ashx?start=$start&end=" +
+        val url = "${conference.baseURL}/services/responsive-calendar.ashx?start=$start&end=" +
             URLEncoder.encode("$end 23:59:59", "UTF-8").replace("+", "%20") +
             "&sport_id=0&school_id=0"
         val text = Http.getText(url) ?: return null
         return FeedParser.parse(text)
     }
 
-    suspend fun fetchStandingsHTML(sport: Sport): String? {
+    suspend fun fetchStandingsHTML(conference: Conference, sport: Sport): String? {
         val path = sport.calendarPath ?: return null
-        return Http.getText("$BASE/standings.aspx?path=$path")
+        return Http.getText("${conference.baseURL}/standings.aspx?path=$path")
     }
 
-    suspend fun fetchNews(): List<NewsItem>? =
-        Http.getText("$BASE/rss.aspx")?.let { RSSParser.parse(it) }
+    suspend fun fetchNews(conference: Conference): List<NewsItem>? =
+        Http.getText("${conference.baseURL}/rss.aspx")?.let { RSSParser.parse(it) }
 
     /** Direct-stream overrides, edited in the GitHub repo (streams.json). */
     private const val STREAM_MAP =
@@ -115,6 +115,7 @@ object RSSParser {
             "women's basketball" in h -> Sport.WOMENS_BASKETBALL
             "men's basketball" in h || "basketball" in h -> Sport.MENS_BASKETBALL
             "volleyball" in h -> Sport.VOLLEYBALL
+            "soccer" in h -> if ("women" in h) Sport.WOMENS_SOCCER else Sport.MENS_SOCCER
             "softball" in h -> Sport.SOFTBALL
             "baseball" in h -> Sport.BASEBALL
             "golf" in h -> if ("women" in h) Sport.WOMENS_GOLF else Sport.MENS_GOLF

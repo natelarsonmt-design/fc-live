@@ -52,6 +52,7 @@ import com.homestandlive.app.data.FCSportsAPI
 import com.homestandlive.app.data.LiveGameStats
 import com.homestandlive.app.data.SampleData
 import com.homestandlive.app.data.SidearmLiveStats
+import com.homestandlive.app.model.Conferences
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
 import com.homestandlive.app.model.GameTeamSide
@@ -95,7 +96,7 @@ private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onP
     LaunchedEffect(game.id) {
         val url = game.statsURL
         if (game.status == GameStatus.FINISHED && url != null &&
-            runCatching { URI(url).host }.getOrNull()?.contains("fcsports.org") == true && url.contains("boxscore")
+            runCatching { URI(url).host }.getOrNull()?.let { h -> Conferences.all.any { h.endsWith(it.host) } } == true && url.contains("boxscore")
         ) box = FCSportsAPI.fetchBoxScore(url)
     }
     // SIDEARM live stats now, then every 20 s while the game is on.
@@ -136,7 +137,7 @@ private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onP
     }
 }
 
-/** Live SIDEARM totals first, then the fcsports.org box score, then sample
+/** Live SIDEARM totals first, then the conference site box score, then sample
  *  numbers in demo mode (same order as the Apple apps). */
 private fun statLines(game: Game, live: LiveGameStats?, box: BoxScore?, usingLiveData: Boolean): List<StatLine> {
     live?.statLines?.takeIf { it.isNotEmpty() }?.let { return it }

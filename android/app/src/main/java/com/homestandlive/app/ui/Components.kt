@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.SportsBaseball
 import androidx.compose.material.icons.filled.SportsBasketball
 import androidx.compose.material.icons.filled.SportsFootball
 import androidx.compose.material.icons.filled.SportsGolf
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.SportsVolleyball
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
@@ -83,6 +84,7 @@ val Sport.icon: ImageVector
         Sport.FOOTBALL -> Icons.Filled.SportsFootball
         Sport.MENS_BASKETBALL, Sport.WOMENS_BASKETBALL -> Icons.Filled.SportsBasketball
         Sport.VOLLEYBALL -> Icons.Filled.SportsVolleyball
+        Sport.MENS_SOCCER, Sport.WOMENS_SOCCER -> Icons.Filled.SportsSoccer
         Sport.BASEBALL, Sport.SOFTBALL -> Icons.Filled.SportsBaseball
         Sport.MENS_GOLF, Sport.WOMENS_GOLF -> Icons.Filled.SportsGolf
         else -> Icons.Filled.EmojiEvents

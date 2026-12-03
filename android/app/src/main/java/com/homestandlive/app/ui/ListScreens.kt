@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.sp
 import com.homestandlive.app.cast.CastButton
 import com.homestandlive.app.data.AppState
 import com.homestandlive.app.data.FavoritesStore
-import com.homestandlive.app.data.SampleData
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
 import com.homestandlive.app.model.NewsItem
@@ -276,8 +275,9 @@ fun TeamsScreen(state: AppState, favorites: Set<String>, toggle: (School) -> Uni
     val ctx = LocalContext.current
     val myGames = state.games.filter { FavoritesStore.involves(it, favorites) && it.status != GameStatus.FINISHED }
         .sortedBy { it.date }
-    val full = state.schools.filter { it.id !in SampleData.footballAffiliateIDs }
-    val affiliates = state.schools.filter { it.id in SampleData.footballAffiliateIDs }
+    val conference = state.conference
+    val full = state.schools.filter { it.id in conference.fullMembers }
+    val affiliates = state.schools.filter { it.id in conference.affiliates }
 
     Column(Modifier.fillMaxSize()) {
         ScreenBar("My Teams")
@@ -290,10 +290,10 @@ fun TeamsScreen(state: AppState, favorites: Set<String>, toggle: (School) -> Uni
                 item { GroupHeader("Coming up") }
                 items(myGames.take(8), key = { "mine-" + it.id }) { g -> GameRow(state.current(g)) { openGame(g) } }
             }
-            item { GroupHeader("Pick your teams · full members") }
+            item { GroupHeader("Pick your teams · ${conference.shortName}") }
             items(full, key = { it.id }) { s -> SchoolRow(s, s.id in favorites) { toggle(s) } }
             if (affiliates.isNotEmpty()) {
-                item { GroupHeader("Football affiliates") }
+                item { GroupHeader(conference.affiliateLabel) }
                 items(affiliates, key = { it.id }) { s -> SchoolRow(s, s.id in favorites) { toggle(s) } }
                 item {
                     Text(
@@ -309,7 +309,7 @@ fun TeamsScreen(state: AppState, favorites: Set<String>, toggle: (School) -> Uni
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HS.surface).padding(14.dp),
                 ) {
-                    InfoLine("Data", if (state.usingLiveData) "Live from fcsports.org" else "Sample games")
+                    InfoLine("Data", if (state.usingLiveData) "Live from ${conference.host}" else "Sample games")
                     state.lastRefreshed?.let { InfoLine("Updated", it.timeText()) }
                     Text("Support", color = HS.gold, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { openExternal(ctx, "https://homestandlive.com/support.html") })

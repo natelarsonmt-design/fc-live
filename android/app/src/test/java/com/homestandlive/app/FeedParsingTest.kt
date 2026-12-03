@@ -1,6 +1,7 @@
 package com.homestandlive.app
 
 import com.homestandlive.app.data.BoxscoreParser
+import com.homestandlive.app.data.CascadeSample
 import com.homestandlive.app.data.FeedMapper
 import com.homestandlive.app.data.FeedParser
 import com.homestandlive.app.data.LiveStatsParser
@@ -9,6 +10,7 @@ import com.homestandlive.app.data.SampleData
 import com.homestandlive.app.data.SidearmLiveStats
 import com.homestandlive.app.data.StandingsParser
 import com.homestandlive.app.data.StreamMap
+import com.homestandlive.app.model.Conferences
 import com.homestandlive.app.model.Doubleheader
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
@@ -237,5 +239,65 @@ class FeedParsingTest {
         assertEquals("dQw4w9WgXcQ", youTubeVideoID("https://youtu.be/dQw4w9WgXcQ"))
         assertEquals("dQw4w9WgXcQ", youTubeVideoID("https://www.youtube.com/live/dQw4w9WgXcQ?si=x"))
         assertNull(youTubeVideoID("https://www.youtube.com/@MontanaTechAthletics/streams"))
+    }
+
+    // MARK: - Cascade Conference (cascadeconference.org)
+
+    private fun cascade() = FeedMapper.mapCatalog(
+        FeedParser.parse(fixture("cascade-calendar.json")), CascadeSample.schools,
+        Instant.parse("2026-12-03T20:00:00Z"), Conferences.cascade,
+    )
+
+    @Test fun cascadeCalendarMapsEveryMemberAndSport() {
+        val mapped = cascade()
+        val ids = mapped.games.flatMap { listOf(it.home.school.id, it.away.school.id) }.toSet()
+        for (member in Conferences.cascade.fullMembers) assertTrue("missing $member", member in ids)
+        assertFalse(ids.any { it.startsWith("cascade-") })
+        val sports = mapped.games.map { it.sport }.toSet()
+        assertTrue(sports.containsAll(listOf(Sport.MENS_BASKETBALL, Sport.WOMENS_BASKETBALL, Sport.VOLLEYBALL, Sport.MENS_SOCCER, Sport.WOMENS_SOCCER)))
+    }
+
+    @Test fun cascadeFinalScoreAndHostLinks() {
+        val games = cascade().games
+        val g = games.first { it.sport == Sport.VOLLEYBALL && it.home.school.id == "tesc" && it.away.school.id == "nu" }
+        assertEquals(GameStatus.FINISHED, g.status)
+        assertEquals(0, g.home.score)
+        assertEquals(3, g.away.score)
+        val box = games.mapNotNull { it.statsURL }.filter { "boxscore" in it }
+        assertTrue(box.isNotEmpty())
+        assertTrue(box.none { "fcsports.org" in it })
+    }
+
+    @Test fun cascadePostseasonNamesSaySport() {
+        val names = cascade().games.mapNotNull { it.postseason }.toSet()
+        assertTrue(names.toString(), "NAIA Volleyball Championships" in names)
+        assertTrue(names.toString(), "Women's Soccer Championships Presented by U.S. Bank" in names)
+        assertTrue(names.toString(), "CCC Volleyball Tournament sponsored by US Bank" in names)
+        assertEquals("Men's Soccer · Postseason", FeedMapper.withSport("Postseason", Sport.MENS_SOCCER))
+    }
+
+    @Test fun cascadeStandingsStripClinchMarks() {
+        val vb = StandingsParser.parse(fixture("standings-cascade-wvball.html"), Sport.VOLLEYBALL, CascadeSample.schools)!!
+        assertEquals(11, vb.rows.size)
+        val cofi = vb.rows.first { it.school.id == "cofi" }
+        assertEquals("College of Idaho", cofi.school.name)
+        assertEquals("18-2", cofi.conferenceRecord)
+        assertEquals("26-3", cofi.overallRecord)
+        assertTrue(cofi.clinched)
+        assertTrue(vb.rows.first { it.school.id == "eou" }.clinched)
+        assertFalse(vb.rows.first { it.school.id == "corban" }.clinched)
+
+        val msoc = StandingsParser.parse(fixture("standings-cascade-msoc.html"), Sport.MENS_SOCCER, CascadeSample.schools)!!
+        val rocky = msoc.rows.first()
+        assertEquals("rocky", rocky.school.id)
+        assertEquals("11-0-1", rocky.conferenceRecord)
+        assertTrue(rocky.clinched)
+    }
+
+    @Test fun conferencesAreDistinct() {
+        assertEquals(Conferences.all.size, Conferences.all.map { it.id }.toSet().size)
+        assertEquals(Conferences.cascade, Conferences.byId("cascade"))
+        assertNull(Conferences.byId("nope"))
+        for (c in Conferences.all) assertTrue(c.affiliates.keys.none { it in c.fullMembers })
     }
 }

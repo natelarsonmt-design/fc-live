@@ -236,6 +236,12 @@ object SampleData {
 
     val standings = listOf(footballStandings, mbbStandings, wbbStandings, vbStandings)
 
+    val set: SampleSet get() = SampleSet(schools, allGames, news, standings)
+
+    /** Demo data for any conference (Frontier is SampleData itself). */
+    fun forConference(conference: com.homestandlive.app.model.Conference): SampleSet =
+        if (conference.id == CascadeSample.ID) CascadeSample.set else set
+
     /** Demo box score for games with no real stats (sample mode only). */
     val liveStats = listOf(
         StatLine("Field Goals", "19-41 (46%)", "21-44 (48%)"),
