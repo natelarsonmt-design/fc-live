@@ -482,3 +482,32 @@
   .remote-keys { grid-template-columns: 42px 42px; grid-auto-rows: 42px; gap: 10px 12px; }
   .key { width: 42px; height: 42px; }
 }
+
+/* Launch splash, as in the app's LaunchSplash: hold on the lockup for 1.2s,
+   then an ease-in zoom (18x, anchored at 12%/42%) through the home plate
+   into the Home screen while everything fades. */
+.splash {
+  position: absolute; inset: 0; z-index: 20;
+  background: #0B1220;
+  display: flex; align-items: center; justify-content: center;
+  transition: opacity 0.7s cubic-bezier(0.42, 0, 1, 1);
+}
+.splash .block {
+  display: flex; flex-direction: column; align-items: center; gap: 34px;
+  transform-origin: 12% 42%;
+  transition: transform 0.7s cubic-bezier(0.42, 0, 1, 1);
+}
+.splash .lk { display: flex; align-items: center; gap: 33px; }
+.splash .lk img { width: 165px; height: 165px; }
+.splash .wm { font-size: 75px; font-weight: 900; letter-spacing: 4.5px; white-space: nowrap; }
+.splash .wm b { color: #D42A3A; font-weight: 900; }
+.splash .tag {
+  font-size: 22px; font-weight: 600; letter-spacing: 4px; text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.65);
+  transition: opacity 0.7s cubic-bezier(0.42, 0, 1, 1);
+}
+.splash.zoom { opacity: 0; }
+.splash.zoom .block { transform: scale(18); }
+.splash.zoom .tag { opacity: 0; }
+.splash.gone { display: none; }
+.splash.instant, .splash.instant * { transition: none !important; }

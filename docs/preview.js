@@ -319,11 +319,32 @@
     '</div>' +
     '<div class="view detail" id="vDetail" hidden></div>' +
     '<div class="view player" id="vPlayer" hidden></div>' +
-    '<div class="toast" id="toast"></div>';
+    '<div class="toast" id="toast"></div>' +
+    '<div class="splash" id="splash"><div class="block">' +
+      '<div class="lk"><img src="assets/mark.png" alt=""><span class="wm">Homestand<b>LIVE</b></span></div>' +
+      '<div class="tag">Small-college sports, wherever you watch</div>' +
+    '</div></div>';
 
   const $ = (s, r) => (r || stage).querySelector(s);
   const views = { home: $('#vHome'), detail: $('#vDetail'), player: $('#vPlayer') };
   const homeScroll = $('#homeScroll');
+  const splash = $('#splash');
+  let splashGen = 0;
+
+  function showSplash() {
+    splashGen++;
+    splash.classList.add('instant');
+    splash.classList.remove('zoom', 'gone');
+    void splash.offsetWidth;
+    splash.classList.remove('instant');
+  }
+
+  function zoomSplash() {
+    if (splash.classList.contains('gone') || splash.classList.contains('zoom')) return;
+    const gen = ++splashGen;
+    splash.classList.add('zoom');
+    setTimeout(() => { if (gen === splashGen) splash.classList.add('gone'); }, 750);
+  }
   const sideList = $('#sideList');
 
   function fit() {
@@ -623,6 +644,7 @@
 
   function stopTour() {
     userTookOver = true;
+    zoomSplash();
     if (!touring) return;
     touring = false;
     tourId++;
@@ -647,6 +669,11 @@
     };
     const act = () => (cur && cur.dataset.act) || '';
     try {
+      showSplash();
+      say('Opening HomestandLIVE, exactly as the app launches.');
+      await wait(1200);
+      zoomSplash();
+      await wait(1100);
       say('This is HomestandLIVE on Apple TV. There’s no cursor: the remote moves a highlight, called focus.');
       await wait(3400);
       say('Swipe down to the hero. It spotlights the biggest game on right now.');
@@ -709,6 +736,7 @@
   // ---------- start ----------
 
   reset();
+  if (reduceMotion) splash.classList.add('gone');
   say(reduceMotion
     ? 'Take the remote: swipe to move the highlight, click to select, Back to go back. Or start the guided tour.'
     : 'Starting the guided tour…');
