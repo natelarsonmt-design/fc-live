@@ -16,6 +16,17 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Ensure an Apple TV simulator exists
+        run: |
+          if ! xcrun simctl list devices available | grep -q "Apple TV"; then
+            if ! xcrun simctl list runtimes | grep -q "tvOS"; then
+              xcodebuild -downloadPlatform tvOS
+            fi
+            RUNTIME=$(xcrun simctl list runtimes | grep tvOS | tail -1 | awk '{print $NF}')
+            xcrun simctl create "Apple TV" "com.apple.CoreSimulator.SimDeviceType.Apple-TV-1080p" "$RUNTIME"
+          fi
+          xcrun simctl list devices available | grep "Apple TV"
+
       - name: Build and test on tvOS Simulator
         run: >
           xcodebuild
