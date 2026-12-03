@@ -102,6 +102,14 @@ enum SampleData {
     ]
 
     static let finishedGames: [Game] = [
+        // Women's half of tonight's Carroll at Montana Tech doubleheader
+        Game(id: "dh-wbb-mtech-carroll", sport: .womensBasketball,
+             home: GameTeamSide(school: montanaTech, score: 63, record: "8-2", rank: 6),
+             away: GameTeamSide(school: carroll, score: 70, record: "10-2", rank: 11),
+             date: at(dayOffset: 0, hour: max(Calendar.current.component(.hour, from: Date()) - 3, 0)),
+             status: .finished, period: "Final",
+             venue: "Kelvin Sampson Court, Butte",
+             videoURL: URL(string: "https://www.youtube.com/@MontanaTechAthletics/streams")),
         Game(id: "f1", sport: .football,
              home: GameTeamSide(school: montanaTech, score: 28, record: "11-1", rank: 4),
              away: GameTeamSide(school: easternOregon, score: 0, record: "9-3", rank: 17),

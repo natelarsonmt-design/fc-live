@@ -419,4 +419,42 @@ final class FeedParsingTests: XCTestCase {
         }
         XCTAssertTrue(items.contains { $0.link?.scheme?.hasPrefix("http") == true })
     }
+
+    // MARK: Doubleheaders
+
+    private func dhGame(_ id: String, _ sport: Sport, home: School, away: School, at date: Date) -> Game {
+        Game(id: id, sport: sport,
+             home: GameTeamSide(school: home), away: GameTeamSide(school: away),
+             date: date, status: .upcoming)
+    }
+
+    func testDoubleheaderPairsWomenAndMenSameGymSameDay() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Denver")!
+        let w = dhGame("w", .womensBasketball, home: SampleData.montanaTech, away: SampleData.carroll,
+                       at: day("2027-01-15T00:30:00Z"))   // 5:30 PM MST
+        let m = dhGame("m", .mensBasketball, home: SampleData.montanaTech, away: SampleData.carroll,
+                       at: day("2027-01-15T02:30:00Z"))   // 7:30 PM MST, same local day
+        let pair = Doubleheader.pair(for: m, in: [m, w], calendar: cal)
+        XCTAssertEqual(pair?.map(\.id), ["w", "m"], "tip-off order: women's first")
+        XCTAssertEqual(Doubleheader.pair(for: w, in: [m, w], calendar: cal)?.map(\.id), ["w", "m"])
+    }
+
+    func testDoubleheaderNeedsSameGymOpponentDayAndPartnerSport() {
+        let cal = Calendar(identifier: .gregorian)
+        let t0 = day("2027-01-15T18:00:00Z")
+        let m = dhGame("m", .mensBasketball, home: SampleData.montanaTech, away: SampleData.carroll, at: t0)
+        let swapped = dhGame("s", .womensBasketball, home: SampleData.carroll, away: SampleData.montanaTech, at: t0)
+        let otherFoe = dhGame("o", .womensBasketball, home: SampleData.montanaTech, away: SampleData.providence, at: t0)
+        let nextDay = dhGame("n", .womensBasketball, home: SampleData.montanaTech, away: SampleData.carroll,
+                             at: t0.addingTimeInterval(86400))
+        let sameSport = dhGame("x", .mensBasketball, home: SampleData.montanaTech, away: SampleData.carroll, at: t0)
+        let volleyball = dhGame("v", .volleyball, home: SampleData.montanaTech, away: SampleData.carroll, at: t0)
+        XCTAssertNil(Doubleheader.pair(for: m, in: [m, swapped, otherFoe, nextDay, sameSport, volleyball], calendar: cal))
+    }
+
+    func testSampleDataHasTonightsDoubleheader() {
+        let pair = Doubleheader.pair(for: SampleData.liveGame, in: SampleData.allGames)
+        XCTAssertEqual(pair?.map(\.sport), [.womensBasketball, .mensBasketball])
+    }
 }

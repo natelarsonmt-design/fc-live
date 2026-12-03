@@ -98,6 +98,11 @@ final class AppModel: ObservableObject {
         games.first { $0.id == game.id } ?? game
     }
 
+    /// Both games of a women's/men's doubleheader (tip-off order), or nil.
+    func doubleheader(for game: Game) -> [Game]? {
+        Doubleheader.pair(for: game, in: games)
+    }
+
     private func refreshStandings(for sports: Set<Sport>) async {
         var tables: [StandingsTable] = []
         for sport in Sport.allCases where sports.contains(sport) {

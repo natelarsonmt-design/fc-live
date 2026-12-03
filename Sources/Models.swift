@@ -329,3 +329,46 @@ enum Spotlight {
         }
     }
 }
+
+// MARK: - Doubleheaders
+//
+// Frontier conference basketball is usually a doubleheader: the women's and
+// men's teams of the same two schools play back to back in the same gym.
+
+extension Sport {
+    /// The sport that shares a doubleheader with this one, if any.
+    var doubleheaderPartner: Sport? {
+        switch self {
+        case .mensBasketball: return .womensBasketball
+        case .womensBasketball: return .mensBasketball
+        default: return nil
+        }
+    }
+}
+
+extension Game {
+    /// True when `other` is the other half of this game's doubleheader:
+    /// partner sport, same home school (same gym), same opponent, same day.
+    func isDoubleheaderPartner(of other: Game, calendar: Calendar = .current) -> Bool {
+        guard other.id != id,
+              let partner = sport.doubleheaderPartner, other.sport == partner,
+              other.home.school.id == home.school.id,
+              other.away.school.id == away.school.id
+        else { return false }
+        return calendar.isDate(date, inSameDayAs: other.date)
+    }
+}
+
+enum Doubleheader {
+    /// Both games of `game`'s doubleheader in tip-off order, or nil when it
+    /// is a single game.
+    static func pair(for game: Game, in games: [Game], calendar: Calendar = .current) -> [Game]? {
+        guard let other = games.first(where: { game.isDoubleheaderPartner(of: $0, calendar: calendar) })
+        else { return nil }
+        let mine = games.first { $0.id == game.id } ?? game
+        // Tip-off order; women's first on a tie (the usual Frontier order).
+        return [mine, other].sorted {
+            $0.date != $1.date ? $0.date < $1.date : $0.sport == .womensBasketball
+        }
+    }
+}

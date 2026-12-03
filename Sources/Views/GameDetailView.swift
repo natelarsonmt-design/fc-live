@@ -1,7 +1,26 @@
 import SwiftUI
 
+/// A game page. For a doubleheader (women's and men's basketball back to
+/// back in the same gym) a toggle at the top switches between the two games.
 struct GameDetailView: View {
     let game: Game
+    @EnvironmentObject private var model: AppModel
+    @State private var picked: Game?
+
+    var body: some View {
+        let active = picked ?? game
+        GameDetailPage(game: active,
+                       doubleheader: model.doubleheader(for: active),
+                       onPick: { picked = $0 })
+            // A fresh page per game, so stats and polling restart cleanly.
+            .id(active.id)
+    }
+}
+
+struct GameDetailPage: View {
+    let game: Game
+    var doubleheader: [Game]? = nil
+    var onPick: (Game) -> Void = { _ in }
     @EnvironmentObject private var model: AppModel
     @State private var showPlayer = false
     @State private var box: BoxScore?
@@ -24,6 +43,11 @@ struct GameDetailView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 40) {
+                if let doubleheader {
+                    DoubleheaderToggle(games: doubleheader.map { model.current($0) },
+                                       selectedID: game.id,
+                                       onPick: onPick)
+                }
                 matchupHeader
                 actions
 
@@ -531,4 +555,47 @@ private struct ScrollStop: ViewModifier {
 
 private extension View {
     func scrollStop() -> some View { modifier(ScrollStop()) }
+}
+
+// MARK: - Doubleheader toggle
+
+/// "Women's · Final | Men's · 2nd Half" pills at the top of a game page.
+struct DoubleheaderToggle: View {
+    let games: [Game]
+    let selectedID: String
+    var onPick: (Game) -> Void
+
+    var body: some View {
+        HStack(spacing: 18) {
+            Label("DOUBLEHEADER", systemImage: "rectangle.split.2x1.fill")
+                .font(.system(size: 18, weight: .heavy))
+                .kerning(1.5)
+                .foregroundStyle(FCTheme.gold)
+                .padding(.trailing, 6)
+            ForEach(games) { g in
+                Button {
+                    if g.id != selectedID { onPick(g) }
+                } label: {
+                    HStack(spacing: 10) {
+                        if g.status == .live {
+                            Circle().fill(FCTheme.live).frame(width: 10, height: 10)
+                        }
+                        Text(Self.label(for: g))
+                    }
+                }
+                .buttonStyle(PillTabStyle(selected: g.id == selectedID))
+            }
+            Spacer(minLength: 0)
+        }
+        .focusSection()
+    }
+
+    static func label(for g: Game) -> String {
+        let who = g.sport == .womensBasketball ? "Women's" : "Men's"
+        switch g.status {
+        case .live: return "\(who) · \(g.period ?? "Live")"
+        case .finished: return "\(who) · Final"
+        case .upcoming: return "\(who) · \(g.date.formatted(date: .omitted, time: .shortened))"
+        }
+    }
 }
