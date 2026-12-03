@@ -369,12 +369,17 @@
     const g = GAMES[id];
     const live = g.st === 'live';
     const short = live ? g.per.replace('2nd Half', '2H').replace('1st Half', '1H').replace('3rd Qtr', 'Q3') : 'FINAL';
+    // Sample footage (free Pexels clips, no team branding), looped and muted.
+    const clip = g.sp === 'fb' ? 'football' : 'bball';
     return '<div class="court' + (g.sp === 'fb' ? ' fb' : '') + '"></div>' +
+      '<video class="clip" src="assets/clip-' + clip + '.mp4" poster="assets/clip-' + clip + '.jpg" ' +
+        'autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>' +
+      '<div class="shade"></div>' +
       '<div class="bug"><span style="background:' + S[g.a][2] + '">' + abbr(g.a) + ' ' + g.as + '</span>' +
       '<span style="background:' + S[g.h][2] + '">' + abbr(g.h) + ' ' + g.hs + '</span><span class="clk">' + short + '</span></div>' +
       '<div class="hint">Press Back to return</div>' +
-      '<div class="msg">' + (live ? 'The school’s live broadcast plays here' : 'The replay plays here') +
-      '<small>In the app, video comes straight from the broadcasting school.</small></div>' +
+      '<div class="sample"><b>Sample footage</b>In the app, ' + (live ? 'the live broadcast' : 'the replay') +
+      ' comes straight from the school’s stream.</div>' +
       '<div class="scrub">' + (live ? '<span class="lb sm">LIVE</span>' : '') + '<div class="line"><i></i></div></div>';
   }
 
@@ -535,6 +540,7 @@
 
   function show(v) {
     for (const k in views) views[k].hidden = k !== v;
+    if (v !== 'player') views.player.innerHTML = '';   // stop the clip
     view = v;
   }
 
