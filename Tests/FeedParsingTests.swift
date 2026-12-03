@@ -457,4 +457,21 @@ final class FeedParsingTests: XCTestCase {
         let pair = Doubleheader.pair(for: SampleData.liveGame, in: SampleData.allGames)
         XCTAssertEqual(pair?.map(\.sport), [.womensBasketball, .mensBasketball])
     }
+
+    /// Football affiliates (C of I, Eastern Oregon, ...) play Frontier football
+    /// only; basketball sample games and standings use the 12 full members.
+    func testSampleBasketballUsesOnlyFullMembers() {
+        let affiliates = SampleData.footballAffiliateIDs
+        XCTAssertEqual(SampleData.schools.count, 17)
+        XCTAssertEqual(SampleData.schools.filter { affiliates.contains($0.id) }.count, 5)
+        let hoops: Set<Sport> = [.mensBasketball, .womensBasketball]
+        for game in SampleData.allGames where hoops.contains(game.sport) {
+            XCTAssertFalse(affiliates.contains(game.home.school.id), game.id)
+            XCTAssertFalse(affiliates.contains(game.away.school.id), game.id)
+        }
+        for table in SampleData.standings where hoops.contains(table.sport) {
+            XCTAssertEqual(table.rows.count, 12, table.id)
+            XCTAssertTrue(table.rows.allSatisfy { !affiliates.contains($0.school.id) }, table.id)
+        }
+    }
 }

@@ -255,27 +255,18 @@ struct TeamsScreen: View {
                 }
             }
             Section {
-                ForEach(model.schools) { school in
-                    Button {
-                        favorites.toggle(school)
-                    } label: {
-                        HStack(spacing: 12) {
-                            SchoolBadge(school: school, size: 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(school.name).font(.subheadline.weight(.semibold))
-                                Text(school.nickname).font(.caption).foregroundStyle(FCTheme.textSecondary)
-                            }
-                            Spacer()
-                            Image(systemName: favorites.isFavorite(school) ? "star.fill" : "star")
-                                .foregroundStyle(FCTheme.gold)
-                        }
-                    }
-                    .foregroundStyle(.white)
-                }
+                ForEach(fullMembers) { schoolRow($0) }
             } header: {
-                Text("Pick your teams")
-            } footer: {
-                Text("Your teams come first on Home and Scores. They're saved on this device only.")
+                Text("Pick your teams · full members")
+            }
+            if !affiliates.isEmpty {
+                Section {
+                    ForEach(affiliates) { schoolRow($0) }
+                } header: {
+                    Text("Football affiliates")
+                } footer: {
+                    Text("Your teams come first on Home and Scores. They're saved on this device only.")
+                }
             }
             Section("About") {
                 LabeledContent("Data", value: model.usingLiveData ? "Live from fcsports.org" : "Sample games")
@@ -292,5 +283,32 @@ struct TeamsScreen: View {
         .listStyle(.insetGrouped)
         .homestandCanvas()
         .navigationTitle("My Teams")
+    }
+
+    /// Full members play every sport; affiliates play Frontier football only.
+    private var fullMembers: [School] {
+        model.schools.filter { !SampleData.footballAffiliateIDs.contains($0.id) }
+    }
+
+    private var affiliates: [School] {
+        model.schools.filter { SampleData.footballAffiliateIDs.contains($0.id) }
+    }
+
+    private func schoolRow(_ school: School) -> some View {
+        Button {
+            favorites.toggle(school)
+        } label: {
+            HStack(spacing: 12) {
+                SchoolBadge(school: school, size: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(school.name).font(.subheadline.weight(.semibold))
+                    Text(school.nickname).font(.caption).foregroundStyle(FCTheme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: favorites.isFavorite(school) ? "star.fill" : "star")
+                    .foregroundStyle(FCTheme.gold)
+            }
+        }
+        .foregroundStyle(.white)
     }
 }

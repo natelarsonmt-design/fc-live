@@ -26,6 +26,12 @@ enum SampleData {
     static let arizonaChristian = School(id: "acu", name: "Arizona Christian", nickname: "Firestorm", abbreviation: "ACU", colorHex: "8B0E04", secondaryHex: "F2B01E", youtubeChannel: nil)
     static let simpson = School(id: "simpson", name: "Simpson", nickname: "Red Hawks", abbreviation: "SIMP", colorHex: "A6192E", secondaryHex: "0B1220", youtubeChannel: nil)
 
+    // 12 full members play every Frontier sport. The 5 affiliates (Arizona
+    // Christian, College of Idaho, Eastern Oregon, Simpson, Southern Oregon)
+    // play Frontier football only, so they never appear in basketball games
+    // or standings. Source: the conference calendar feed (fcsports.org).
+    static let footballAffiliateIDs: Set<String> = ["acu", "cofi", "eou", "simpson", "sou"]
+
     static let schools: [School] = [
         arizonaChristian, bellevue, bismarckState, carroll, collegeOfIdaho,
         dakotaState, dickinsonState, easternOregon, mayvilleState, montanaTech,
@@ -96,7 +102,7 @@ enum SampleData {
              videoURL: URL(string: "https://www.youtube.com/@MontanaTechAthletics/streams")),
         Game(id: "u5", sport: .mensBasketball,
              home: GameTeamSide(school: montanaWestern, record: "4-6"),
-             away: GameTeamSide(school: easternOregon, record: "9-3"),
+             away: GameTeamSide(school: dickinsonState, record: "6-4"),
              date: at(dayOffset: 2, hour: 19), status: .upcoming,
              venue: "Straugh Gymnasium, Dillon"),
     ]
@@ -180,12 +186,12 @@ enum SampleData {
     static let footballStandings = StandingsTable(
         sport: .football, season: "2026",
         rows: [
-            StandingRow(school: montanaTech, division: "East", conferenceRecord: "6-0", overallRecord: "11-1", rank: 5, clinched: true),
+            StandingRow(school: montanaTech, division: "East", conferenceRecord: "6-0", overallRecord: "11-1", rank: 4, clinched: true),
             StandingRow(school: rockyMountain, division: "East", conferenceRecord: "4-2", overallRecord: "5-5"),
             StandingRow(school: dickinsonState, division: "East", conferenceRecord: "4-2", overallRecord: "5-6"),
             StandingRow(school: dakotaState, division: "East", conferenceRecord: "3-3", overallRecord: "7-4"),
             StandingRow(school: mayvilleState, division: "East", conferenceRecord: "3-3", overallRecord: "7-4"),
-            StandingRow(school: valleyCity, division: "East", conferenceRecord: "1-5", overallRecord: "2-8"),
+            StandingRow(school: valleyCity, division: "East", conferenceRecord: "3-3", overallRecord: "8-3"),
             StandingRow(school: msuNorthern, division: "East", conferenceRecord: "0-6", overallRecord: "0-11"),
             StandingRow(school: collegeOfIdaho, division: "West", conferenceRecord: "6-0", overallRecord: "11-0", rank: 1, clinched: true),
             StandingRow(school: easternOregon, division: "West", conferenceRecord: "5-1", overallRecord: "9-3", rank: 17),
@@ -199,12 +205,15 @@ enum SampleData {
         rows: [
             StandingRow(school: montanaTech, division: "", conferenceRecord: "4-0", overallRecord: "7-1", rank: 6),
             StandingRow(school: carroll, division: "", conferenceRecord: "3-1", overallRecord: "6-2", rank: 14),
-            StandingRow(school: easternOregon, division: "", conferenceRecord: "3-1", overallRecord: "9-3"),
+            StandingRow(school: dickinsonState, division: "", conferenceRecord: "3-1", overallRecord: "6-4"),
             StandingRow(school: mayvilleState, division: "", conferenceRecord: "2-2", overallRecord: "7-4"),
             StandingRow(school: bellevue, division: "", conferenceRecord: "2-2", overallRecord: "6-3"),
             StandingRow(school: providence, division: "", conferenceRecord: "2-2", overallRecord: "5-4"),
+            StandingRow(school: dakotaState, division: "", conferenceRecord: "2-2", overallRecord: "6-5"),
             StandingRow(school: rockyMountain, division: "", conferenceRecord: "1-3", overallRecord: "4-5"),
             StandingRow(school: montanaWestern, division: "", conferenceRecord: "1-3", overallRecord: "4-6"),
+            StandingRow(school: msuNorthern, division: "", conferenceRecord: "1-3", overallRecord: "3-5"),
+            StandingRow(school: bismarckState, division: "", conferenceRecord: "1-3", overallRecord: "4-5"),
             StandingRow(school: valleyCity, division: "", conferenceRecord: "0-4", overallRecord: "2-8"),
         ]
     )
@@ -216,8 +225,12 @@ enum SampleData {
             StandingRow(school: montanaTech, division: "", conferenceRecord: "3-1", overallRecord: "8-1", rank: 6),
             StandingRow(school: carroll, division: "", conferenceRecord: "3-1", overallRecord: "9-2", rank: 11),
             StandingRow(school: dakotaState, division: "", conferenceRecord: "2-2", overallRecord: "7-4"),
+            StandingRow(school: bellevue, division: "", conferenceRecord: "2-2", overallRecord: "6-4"),
             StandingRow(school: dickinsonState, division: "", conferenceRecord: "2-2", overallRecord: "5-6"),
+            StandingRow(school: mayvilleState, division: "", conferenceRecord: "2-2", overallRecord: "5-5"),
             StandingRow(school: rockyMountain, division: "", conferenceRecord: "1-3", overallRecord: "5-3"),
+            StandingRow(school: bismarckState, division: "", conferenceRecord: "1-3", overallRecord: "4-6"),
+            StandingRow(school: valleyCity, division: "", conferenceRecord: "1-3", overallRecord: "3-7"),
             StandingRow(school: msuNorthern, division: "", conferenceRecord: "1-3", overallRecord: "2-7"),
             StandingRow(school: montanaWestern, division: "", conferenceRecord: "0-4", overallRecord: "4-6"),
         ]
