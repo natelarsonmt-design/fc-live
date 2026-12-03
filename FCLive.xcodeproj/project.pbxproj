@@ -11,6 +11,7 @@
 		240D1EE6E5F31B48458BE032 /* FavoritesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5FF6FAA50D60F7D00C441AA /* FavoritesStore.swift */; };
 		253B080704C6D8225AC4C7BF /* calendar-allsports.json in Resources */ = {isa = PBXBuildFile; fileRef = 3C9B35CDB8127950033DA480 /* calendar-allsports.json */; };
 		26CADE99659E93E0942ECF7D /* NewsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A260A01924A4DC60D46DAFF /* NewsView.swift */; };
+		3A158FFFEC450896F9A49AB3 /* LiveStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE625ED7B9E29FEF9E70177 /* LiveStats.swift */; };
 		3DFFC29C221D50D1E9E934C5 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CFE575CDD73602C05960539 /* SidebarView.swift */; };
 		58C774D03B9E972962D3DA10 /* GameDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8A79C13C652A17E55DA1A7D /* GameDetailView.swift */; };
 		5B6C85EE6B3EDC6F222268D1 /* ScoresView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D763D6430A7713D0A2537F09 /* ScoresView.swift */; };
@@ -18,11 +19,13 @@
 		603DFDCDC67E8E38A3586CA0 /* FCSportsFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31F1D7AB995132297C0A966E /* FCSportsFeed.swift */; };
 		695A39CFDF80C16BD2DB9CB4 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3389266D7F8570E4D6636EE1 /* PlayerView.swift */; };
 		745D1ADCAB918FBBC0DB15C0 /* boxscore-wbball.html in Resources */ = {isa = PBXBuildFile; fileRef = B16CDE84192E3FB65953052F /* boxscore-wbball.html */; };
+		80CA70145615A3C73349683B /* sidearm-football-pregame.json in Resources */ = {isa = PBXBuildFile; fileRef = A75A4F9B2A0A5671B0D6138F /* sidearm-football-pregame.json */; };
 		89E028F9EDC3BD58135F2A85 /* SampleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9D9CFF5BB78F31C0B461CB2 /* SampleData.swift */; };
 		90EFB016B4C5E8A39EB5061E /* DataService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FFA58040D1455B049B1AB38 /* DataService.swift */; };
 		9ED56CE353838C95754323ED /* SportSchoolViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFC93DD6893F599E69955DB /* SportSchoolViews.swift */; };
 		B8D98C9182932250C863D1A5 /* standings-mbball.html in Resources */ = {isa = PBXBuildFile; fileRef = 0D044158F7C3AE0CF99EA2A6 /* standings-mbball.html */; };
 		BC6DE292C7A33EE6BACCC78B /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E248DEE512DE7050B58C79D7 /* HomeView.swift */; };
+		C9EC9CC337D4589447FF6229 /* sidearm-mbball-final.json in Resources */ = {isa = PBXBuildFile; fileRef = 9173115D05AE85D7B35E1B5D /* sidearm-mbball-final.json */; };
 		D0B7DA036E3D3FE06F814B4C /* GameCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81C5AC18ED651553CD1F60F4 /* GameCards.swift */; };
 		D14D1EF401AA0FE366D7F6CF /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AF1BCFA0C1407E37CCDED93 /* Theme.swift */; };
 		DA7E95B289CDD88BA1C0332B /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 739401E3CF2689A01850BDE5 /* RootView.swift */; };
@@ -53,15 +56,18 @@
 		3C9B35CDB8127950033DA480 /* calendar-allsports.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "calendar-allsports.json"; sourceTree = "<group>"; };
 		46CA7032DCA2085979486F63 /* FCLiveTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FCLiveTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4A4C791C9C00B987E1351319 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		5CE625ED7B9E29FEF9E70177 /* LiveStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveStats.swift; sourceTree = "<group>"; };
 		6CFE575CDD73602C05960539 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
 		739401E3CF2689A01850BDE5 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		7675445741E092228A65E179 /* FCLive.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FCLive.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		780ADBD485DCA505470D2187 /* Boxscore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Boxscore.swift; sourceTree = "<group>"; };
 		7DF970C5199C2609D1F0B003 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		81C5AC18ED651553CD1F60F4 /* GameCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCards.swift; sourceTree = "<group>"; };
+		9173115D05AE85D7B35E1B5D /* sidearm-mbball-final.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "sidearm-mbball-final.json"; sourceTree = "<group>"; };
 		98D3A9BB38A7219B42205A79 /* FCLiveApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FCLiveApp.swift; sourceTree = "<group>"; };
 		9AF1BCFA0C1407E37CCDED93 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		9FFA58040D1455B049B1AB38 /* DataService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataService.swift; sourceTree = "<group>"; };
+		A75A4F9B2A0A5671B0D6138F /* sidearm-football-pregame.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "sidearm-football-pregame.json"; sourceTree = "<group>"; };
 		B16CDE84192E3FB65953052F /* boxscore-wbball.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "boxscore-wbball.html"; sourceTree = "<group>"; };
 		C8A79C13C652A17E55DA1A7D /* GameDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameDetailView.swift; sourceTree = "<group>"; };
 		CCE189BDD8141D463B4DABCC /* StandingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StandingsView.swift; sourceTree = "<group>"; };
@@ -110,6 +116,7 @@
 				D5FF6FAA50D60F7D00C441AA /* FavoritesStore.swift */,
 				98D3A9BB38A7219B42205A79 /* FCLiveApp.swift */,
 				31F1D7AB995132297C0A966E /* FCSportsFeed.swift */,
+				5CE625ED7B9E29FEF9E70177 /* LiveStats.swift */,
 				4A4C791C9C00B987E1351319 /* Models.swift */,
 				D9D9CFF5BB78F31C0B461CB2 /* SampleData.swift */,
 				9AF1BCFA0C1407E37CCDED93 /* Theme.swift */,
@@ -124,6 +131,8 @@
 				B16CDE84192E3FB65953052F /* boxscore-wbball.html */,
 				3C9B35CDB8127950033DA480 /* calendar-allsports.json */,
 				1DE9B96FE63EC71C6FD052AD /* news.rss */,
+				A75A4F9B2A0A5671B0D6138F /* sidearm-football-pregame.json */,
+				9173115D05AE85D7B35E1B5D /* sidearm-mbball-final.json */,
 				0D044158F7C3AE0CF99EA2A6 /* standings-mbball.html */,
 			);
 			name = Fixtures;
@@ -195,7 +204,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1600;
+				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 				};
 			};
@@ -227,6 +236,8 @@
 				745D1ADCAB918FBBC0DB15C0 /* boxscore-wbball.html in Resources */,
 				253B080704C6D8225AC4C7BF /* calendar-allsports.json in Resources */,
 				F0B3E2175FA18320E9179D08 /* news.rss in Resources */,
+				80CA70145615A3C73349683B /* sidearm-football-pregame.json in Resources */,
+				C9EC9CC337D4589447FF6229 /* sidearm-mbball-final.json in Resources */,
 				B8D98C9182932250C863D1A5 /* standings-mbball.html in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -254,6 +265,7 @@
 				D0B7DA036E3D3FE06F814B4C /* GameCards.swift in Sources */,
 				58C774D03B9E972962D3DA10 /* GameDetailView.swift in Sources */,
 				BC6DE292C7A33EE6BACCC78B /* HomeView.swift in Sources */,
+				3A158FFFEC450896F9A49AB3 /* LiveStats.swift in Sources */,
 				E6CD04562DB0148C513439E7 /* Models.swift in Sources */,
 				26CADE99659E93E0942ECF7D /* NewsView.swift in Sources */,
 				695A39CFDF80C16BD2DB9CB4 /* PlayerView.swift in Sources */,
