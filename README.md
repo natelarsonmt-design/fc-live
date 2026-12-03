@@ -21,7 +21,8 @@ display name is Homestand Live and its bundle ID is `com.homestandlive.app`.
 `docs/` is the HomestandLIVE website (home, privacy policy, support), static
 HTML/CSS styled like the app, served by GitHub Pages from `main` / `docs`.
 Its privacy and support pages are the URLs App Store Connect asks for.
-Custom domain: homestandlive.com (add `docs/CNAME` once DNS points at GitHub).
+Live at https://homestandlive.com (custom domain set by `docs/CNAME`; DNS at
+Porkbun, HTTPS enforced).
 
 ## Building (on any Mac — including a cloud Mac)
 
