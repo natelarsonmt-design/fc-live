@@ -1,0 +1,18 @@
+# Homestand Live feed relay (Cloudflare Worker). Deploy: npx wrangler deploy
+name = "homestand-feeds"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# One Durable Object per conference holds the latest calendar, so the
+# conference site is asked at most once a minute however many apps ask us.
+[[durable_objects.bindings]]
+name = "CALENDAR"
+class_name = "CalendarRelay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CalendarRelay"]
+
+[observability]
+enabled = true

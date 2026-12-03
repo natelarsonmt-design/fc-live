@@ -194,9 +194,25 @@ enum FCSportsAPI {
         return data
     }
 
+    /// Homestand's calendar relay (server/ in the repo, a Cloudflare Worker).
+    /// It asks each conference site at most once a minute for every app user,
+    /// instead of every phone asking every 90 seconds. nil = ask the
+    /// conference site directly. Keep in step with Android's FCSportsAPI.RELAY.
+    static let relay: URL? = nil
+
     /// All games for every sport and school: two weeks back, four weeks out.
-    /// Note the service quirk: `school_id` must be literal 0, never empty.
+    /// From the relay when it answers, else straight from the conference site.
     static func fetchCalendar(conference: Conference = Conferences.frontier, now: Date = Date()) async throws -> [FeedGame] {
+        if let relay,
+           let data = try? await fetch(relay.appending(path: "calendar/\(conference.id)")),
+           let games = try? JSONDecoder().decode([FeedGame].self, from: data) {
+            return games
+        }
+        return try await fetchCalendarDirect(conference: conference, now: now)
+    }
+
+    /// Note the service quirk: `school_id` must be literal 0, never empty.
+    static func fetchCalendarDirect(conference: Conference, now: Date = Date()) async throws -> [FeedGame] {
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd"

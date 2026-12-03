@@ -42,9 +42,25 @@ object Http {
 
 object FCSportsAPI {
 
+    /** Homestand's calendar relay (server/ in the repo, a Cloudflare Worker).
+     *  It asks each conference site at most once a minute for every app user,
+     *  instead of every phone asking every 90 seconds. null = ask the
+     *  conference site directly. Keep in step with FCSportsAPI.relay (Swift). */
+    val RELAY: String? = null
+
     /** All games for every sport and school: two weeks back, four weeks out.
-     *  Service quirk: `school_id` must be literal 0, never empty. */
+     *  From the relay when it answers, else straight from the conference site. */
     suspend fun fetchCalendar(conference: Conference, now: Instant = Instant.now()): List<FeedGame>? {
+        RELAY?.let { relay ->
+            Http.getText("${relay.trimEnd('/')}/calendar/${conference.id}")
+                ?.takeIf { it.trimStart().startsWith("[") }
+                ?.let { return FeedParser.parse(it) }
+        }
+        return fetchCalendarDirect(conference, now)
+    }
+
+    /** Service quirk: `school_id` must be literal 0, never empty. */
+    suspend fun fetchCalendarDirect(conference: Conference, now: Instant = Instant.now()): List<FeedGame>? {
         val day = DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(conference.timeZone)
         val start = day.format(now.minus(Duration.ofDays(14)))
         val end = day.format(now.plus(Duration.ofDays(28)))

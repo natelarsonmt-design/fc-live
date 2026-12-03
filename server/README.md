@@ -1,0 +1,30 @@
+# Calendar relay
+
+A Cloudflare Worker between the apps and the conference sites. Every app asks
+the relay for `/calendar/<conference>`; the relay asks the conference site
+(`/services/responsive-calendar.ashx`) **at most once a minute per conference**,
+and only while someone is using the app. If the site is down it keeps serving
+the last good copy for up to 30 minutes.
+
+The apps fall back to asking the conference site directly if the relay doesn't
+answer (`FCSportsAPI.relay` in Shared/DataService.swift, `FCSportsAPI.RELAY` in
+android/.../data/Api.kt). Both are `nil`/`null` until the relay is deployed.
+
+## Test
+
+    node --test test/              # mocked site
+    LIVE=1 node --test test/       # also fetches each real calendar once
+
+(`wrangler dev` crashes on this Windows PC; the Node tests cover the logic.)
+
+## Deploy (Cloudflare free plan)
+
+    npm install
+    npx wrangler login     # opens Cloudflare in the browser; you sign in
+    npx wrangler deploy    # prints https://homestand-feeds.<you>.workers.dev
+
+Then put that URL in both apps' relay constants.
+
+## Add a conference
+
+Add it to `CONFERENCES` in src/index.js (host + time zone), same id as the apps.
