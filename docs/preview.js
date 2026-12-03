@@ -28,12 +28,16 @@
     uprov: ['Providence', 'UP', '#6B1F2A'],
     sou: ['Southern Oregon', 'SOU', '#9D2235'],
     dsu: ['Dickinson State', 'DSU', '#003A70'],
-    bell: ['Bellevue', 'BELL', '#46166B']
+    bell: ['Bellevue', 'BELL', '#46166B'],
+    acu: ['Arizona Christian', 'ACU', '#8B0E04'],
+    simp: ['Simpson', 'SIMP', '#A6192E']
   };
-  const SPORT = { mbb: "Men's Basketball", wbb: "Women's Basketball" };
+  const SPORT = { fb: 'Football', mbb: "Men's Basketball", wbb: "Women's Basketball", vb: 'Volleyball' };
 
   const GAMES = {
-    g1: { sp: 'mbb', a: 'carroll', h: 'mtech', as: 51, hs: 54, st: 'live', per: '2nd Half · 8:42', np: 2, la: [30, 21], lh: [28, 26], ar: '6-2', hr: '7-1', when: 'Thursday, Dec 3 · 7:00 PM' },
+    f1: { sp: 'fb', a: 'sou', h: 'umw', as: 21, hs: 17, st: 'live', per: '3rd Qtr · 6:12', np: 3, la: [7, 7, 7], lh: [3, 14, 0], ar: '9-2', hr: '8-3', when: 'Thursday, Dec 3 · 5:00 PM' },
+    f2: { sp: 'fb', a: 'cofi', h: 'rocky', as: 10, hs: 14, st: 'live', per: '2nd Qtr · 1:48', np: 2, la: [3, 7], lh: [7, 7], ar: '7-4', hr: '9-2', when: 'Thursday, Dec 3 · 6:00 PM' },
+    g1: { sp: 'mbb', a: 'carroll', h: 'mtech', as: 51, hs: 54, st: 'live', per: '2nd Half · 8:42', np: 2, la: [30, 21], lh: [28, 26], ar: '6-2', hr: '7-1', when: 'Thursday, Dec 3 · 7:30 PM' },
     g2: { sp: 'wbb', a: 'uprov', h: 'rocky', as: 38, hs: 41, st: 'live', per: '3rd Qtr · 4:15', np: 3, ar: '5-3', hr: '6-2', when: 'Thursday, Dec 3 · 6:00 PM' },
     g3: { sp: 'mbb', a: 'msun', h: 'umw', as: 29, hs: 33, st: 'live', per: '1st Half · 2:30', np: 1, ar: '3-5', hr: '5-3', when: 'Thursday, Dec 3 · 7:00 PM' },
     u1: { sp: 'wbb', a: 'eou', h: 'cofi', st: 'upcoming', ar: '4-4', hr: '7-2', when: 'Fri, Dec 4 · 5:30 PM' },
@@ -42,20 +46,33 @@
     u4: { sp: 'mbb', a: 'rocky', h: 'uprov', st: 'upcoming', ar: '5-3', hr: '4-4', when: 'Sat, Dec 5 · 3:00 PM' },
     u5: { sp: 'wbb', a: 'umw', h: 'msun', st: 'upcoming', ar: '5-4', hr: '2-7', when: 'Sat, Dec 5 · 5:00 PM' },
     u6: { sp: 'mbb', a: 'cofi', h: 'sou', st: 'upcoming', ar: '7-2', hr: '5-4', when: 'Sat, Dec 5 · 7:00 PM' },
+    d1: { sp: 'wbb', a: 'carroll', h: 'mtech', as: 70, hs: 63, st: 'final', per: 'Final · Tonight', np: 4, la: [18, 15, 20, 17], lh: [14, 19, 12, 18], ar: '10-2', hr: '8-2', when: 'Thursday, Dec 3 · 5:30 PM' },
     r1: { sp: 'mbb', a: 'dsu', h: 'bell', as: 68, hs: 72, st: 'final', per: 'Final · Dec 2', ar: '3-6', hr: '5-4', when: 'Wednesday, Dec 2' },
     r2: { sp: 'wbb', a: 'carroll', h: 'umw', as: 61, hs: 57, st: 'final', per: 'Final · Dec 2', ar: '8-1', hr: '5-4', when: 'Wednesday, Dec 2' },
     r3: { sp: 'mbb', a: 'eou', h: 'rocky', as: 80, hs: 77, st: 'final', per: 'Final · Nov 29', ar: '4-5', hr: '5-3', when: 'Saturday, Nov 29' },
     r4: { sp: 'wbb', a: 'sou', h: 'cofi', as: 64, hs: 70, st: 'final', per: 'Final · Nov 29', ar: '4-4', hr: '7-2', when: 'Saturday, Nov 29' }
   };
-  const LIVE = ['g1', 'g2', 'g3'];
+  const LIVE = ['f1', 'f2', 'g1', 'g2', 'g3'];
   const UPCOMING = ['u1', 'u2', 'u3', 'u4', 'u5', 'u6'];
-  const REPLAYS = ['r1', 'r2', 'r3', 'r4'];
+  const REPLAYS = ['d1', 'r1', 'r2', 'r3', 'r4'];
   const STORIES = [
     { sp: 'mbb', d: 'Dec 3', h: 'Weekend preview: five conference matchups to watch', s: 'Sample story. In the app, headlines come from the conference and school sites.' },
     { sp: 'wbb', d: 'Dec 2', h: 'Players of the Week named for women’s basketball', s: 'Sample story. In the app, headlines come from the conference and school sites.' },
     { sp: 'mbb', d: 'Dec 1', h: 'Standings tighten as conference play heats up', s: 'Sample story. In the app, headlines come from the conference and school sites.' },
     { sp: 'wbb', d: 'Nov 30', h: 'Road-trip recap: a big weekend in the Frontier', s: 'Sample story. In the app, headlines come from the conference and school sites.' }
   ];
+
+  const STANDINGS = {
+    fb: [['rocky', 8, '8-1', '9-2', true], ['sou', 12, '8-1', '9-2'], ['umw', 0, '7-2', '8-3'], ['mtech', 0, '6-3', '7-3'],
+      ['cofi', 0, '6-3', '7-4'], ['carroll', 0, '5-4', '6-4'], ['eou', 0, '4-5', '5-5'], ['acu', 0, '2-7', '3-7'], ['simp', 0, '0-9', '1-9']],
+    mbb: [['mtech', 6, '2-0', '7-1'], ['umw', 0, '2-0', '5-3'], ['cofi', 0, '1-0', '7-2'], ['carroll', 14, '1-1', '6-2'],
+      ['rocky', 0, '1-1', '5-3'], ['sou', 0, '1-1', '5-4'], ['eou', 0, '1-1', '4-5'], ['uprov', 0, '0-1', '4-4'], ['msun', 0, '0-2', '3-5']],
+    wbb: [['carroll', 11, '2-0', '10-2'], ['uprov', 19, '2-0', '5-3'], ['cofi', 0, '1-0', '7-2'], ['mtech', 6, '1-1', '8-2'],
+      ['rocky', 0, '1-1', '6-2'], ['umw', 0, '1-1', '5-4'], ['eou', 0, '1-1', '4-4'], ['sou', 0, '0-1', '4-4'], ['msun', 0, '0-2', '2-7']],
+    vb: [['carroll', 0, '16-2', '18-6', true], ['uprov', 0, '14-4', '14-9'], ['cofi', 0, '13-5', '19-8'], ['eou', 0, '11-7', '15-12'],
+      ['umw', 0, '9-9', '13-14'], ['rocky', 0, '7-11', '10-16'], ['mtech', 0, '6-12', '9-17'], ['sou', 0, '4-14', '7-19'], ['msun', 0, '1-17', '3-22']]
+  };
+  const SEASON = { fb: '2026', mbb: '2026-27', wbb: '2026-27', vb: '2026' };
 
   // ---------- icons ----------
 
@@ -73,6 +90,7 @@
     gear: P('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>'),
     play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>',
     playc: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M10 8v8l6-4z" fill="#0B1220"/></svg>',
+    split: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="8.5" height="14" rx="2" fill="currentColor"/><rect x="13" y="5" width="8.5" height="14" rx="2" fill="currentColor"/></svg>',
     chart: '<svg viewBox="0 0 24 24"><path d="M4 20v-9h4v9zM10 20V4h4v16zM16 20v-6h4v6z" fill="currentColor"/></svg>'
   };
 
@@ -86,7 +104,7 @@
   }
   const name = (id) => S[id][0];
   const abbr = (id) => S[id][1];
-  const sportIcon = () => IC.basketball;
+  const sportIcon = (sp) => (sp === 'fb' ? IC.football : IC.basketball);
 
   function card(id) {
     const g = GAMES[id];
@@ -190,6 +208,56 @@
     return h;
   }
 
+  // ---------- standings ----------
+
+  function standingsTable(sp) {
+    const rows = STANDINGS[sp].map(([id, rank, conf, overall, clinched]) =>
+      '<div class="strow" data-f data-act="none">' + badge(id, 48) +
+      '<span class="rk">' + (rank ? '#' + rank : '') + '</span>' +
+      '<span class="nm">' + name(id) + (clinched ? '  ✻' : '') + '</span>' +
+      '<span class="rec">' + conf + '</span><span class="rec">' + overall + '</span></div>').join('');
+    return '<div class="season">' + SEASON[sp] + ' ' + SPORT[sp] + '</div>' +
+      '<div class="sthead"><span>CONF</span><span>OVERALL</span></div>' + rows +
+      '<div class="stnote">✻ clinched · rankings are NAIA national polls · sample standings</div>';
+  }
+
+  function standingsPane() {
+    return '<div class="stand"><h2>Conference Standings</h2><div class="spills">' +
+      ['fb', 'mbb', 'wbb', 'vb'].map((sp, i) => '<div class="pill' + (i === 0 ? ' sel' : '') + '" data-f data-act="st:' + sp + '">' + SPORT[sp] + '</div>').join('') +
+      '</div><div class="stbody">' + standingsTable('fb') + '</div></div>';
+  }
+
+  // ---------- doubleheaders ----------
+  // Women's and men's basketball, same two schools, same gym, same night.
+
+  function doubleheader(id) {
+    const g = GAMES[id];
+    const partner = { mbb: 'wbb', wbb: 'mbb' }[g.sp];
+    if (!partner) return null;
+    const night = g.when.split(' · ')[0];
+    const other = Object.keys(GAMES).find((k) => {
+      const o = GAMES[k];
+      return k !== id && o.sp === partner && o.h === g.h && o.a === g.a && o.when.split(' · ')[0] === night;
+    });
+    if (!other) return null;
+    return [id, other].sort((x) => (GAMES[x].sp === 'wbb' ? -1 : 1));
+  }
+
+  function dhToggle(id) {
+    const pair = doubleheader(id);
+    if (!pair) return '';
+    const label = (k) => {
+      const g = GAMES[k];
+      const who = g.sp === 'wbb' ? 'Women’s' : 'Men’s';
+      if (g.st === 'live') return '<i class="dot"></i>' + who + ' · ' + g.per;
+      if (g.st === 'final') return who + ' · Final';
+      return who + ' · ' + g.when.split(' · ')[1];
+    };
+    return '<div class="dh"><span class="k">' + IC.split + 'DOUBLEHEADER</span>' +
+      pair.map((k) => '<div class="pill' + (k === id ? ' sel' : '') + '" data-f data-act="dh:' + k + '">' + label(k) + '</div>').join('') +
+      '</div>';
+  }
+
   // ---------- detail + player ----------
 
   function split(total, n, k) {
@@ -227,7 +295,12 @@
       const t = secs + add;
       return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
     };
-    const plays = [
+    const plays = g.sp === 'fb' ? [
+      [0, g.a, 'Touchdown pass, 18 yards'],
+      [38, g.h, 'Punt, 41 yards'],
+      [71, g.a, 'Run for 7 yards'],
+      [95, g.h, 'Incomplete pass on 3rd & 6']
+    ] : [
       [0, g.h, 'Jumper — good'],
       [28, g.a, '3-pointer — good'],
       [49, g.h, 'Defensive rebound'],
@@ -239,7 +312,14 @@
   }
 
   function teamStats(g) {
-    const rows = [
+    const rows = g.sp === 'fb' ? [
+      ['Total yards', '312', '287', 312, 287],
+      ['Passing', '188', '121', 188, 121],
+      ['Rushing', '124', '166', 124, 166],
+      ['First downs', '17', '15', 17, 15],
+      ['Turnovers', '1', '2', 1, 2],
+      ['Possession', '16:40', '14:32', 1000, 872]
+    ] : [
       ['Field goal %', '46.3', '47.7', 46.3, 47.7],
       ['3-pointers', '6-15', '5-13', 6, 5],
       ['Free throws', '7-9', '7-10', 7, 7],
@@ -272,7 +352,7 @@
       : '<div class="p' + (live ? ' live' : '') + '">' + (live ? g.per : 'FINAL') + '</div>' + (live ? '<div class="u">Updating live</div>' : '');
     const tag = live ? '<span class="lb">LIVE</span>' : '<span class="k">' + (up ? 'UPCOMING' : 'FINAL') + '</span>';
     let h = '<div style="position:absolute;inset:0;background:linear-gradient(180deg,' + hc + 'd9,' + hc + '73,#0B1220 75%)"></div>' +
-      '<div class="scroller" id="detailScroll"><div class="d-tag">' + tag + '<span>' + SPORT[g.sp] + '</span></div>' +
+      '<div class="scroller" id="detailScroll">' + dhToggle(id) + '<div class="d-tag">' + tag + '<span>' + SPORT[g.sp] + '</span></div>' +
       '<div class="d-match">' + team(g.a, g.as, g.ar) + '<div class="d-mid">' + mid + '</div>' + team(g.h, g.hs, g.hr) + '</div>';
     if (up) {
       h += '<div class="panel-tv" data-f data-act="none"><h5>Game Info</h5><div class="d-note" style="font-size:24px;line-height:1.5">' +
@@ -289,7 +369,7 @@
     const g = GAMES[id];
     const live = g.st === 'live';
     const short = live ? g.per.replace('2nd Half', '2H').replace('1st Half', '1H').replace('3rd Qtr', 'Q3') : 'FINAL';
-    return '<div class="court"></div>' +
+    return '<div class="court' + (g.sp === 'fb' ? ' fb' : '') + '"></div>' +
       '<div class="bug"><span style="background:' + S[g.a][2] + '">' + abbr(g.a) + ' ' + g.as + '</span>' +
       '<span style="background:' + S[g.h][2] + '">' + abbr(g.h) + ' ' + g.hs + '</span><span class="clk">' + short + '</span></div>' +
       '<div class="hint">Press Back to return</div>' +
@@ -313,6 +393,7 @@
           '<section class="row"><h3>Top Stories</h3><div class="track">' + STORIES.map(newsCard).join('') + '</div></section>' +
         '</div></div>' +
         '<div class="pane" data-tab="scores" hidden>' + scoresPane() + '</div>' +
+        '<div class="pane" data-tab="standings" hidden>' + standingsPane() + '</div>' +
         '<div class="pane" data-tab="news" hidden><div class="news-grid">' + STORIES.map(newsCard).join('') + '</div></div>' +
       '</div></div>' +
       '<aside class="side"><div class="bg"></div><div class="side-list" id="sideList">' + sidebar() + '</div></aside>' +
@@ -435,7 +516,7 @@
       }
     } else if (view === 'detail') {
       const ds = $('#detailScroll');
-      scrollY(ds, e.classList.contains('tvbtn') ? 0 : offTop(e, ds) - 140);
+      scrollY(ds, e.classList.contains('tvbtn') || e.closest('.dh') ? 0 : offTop(e, ds) - 140);
     }
   }
 
@@ -468,7 +549,8 @@
   }
 
   function setTab(t) {
-    for (const p of stage.querySelectorAll('.pill')) p.classList.toggle('sel', p.dataset.act === 'tab:' + t);
+    for (const p of stage.querySelectorAll('.pills .pill')) p.classList.toggle('sel', p.dataset.act === 'tab:' + t);
+    stage.querySelector('.pills').hidden = t === 'standings';
     for (const p of homeScroll.querySelectorAll('.pane')) p.hidden = p.dataset.tab !== t;
     scrollY(homeScroll, 0);
   }
@@ -486,7 +568,7 @@
     toastTimer = setTimeout(() => el.classList.remove('on'), 2800);
   }
 
-  const NAV_TABS = { 'nav:home': 'forYou', 'nav:scores': 'scores', 'nav:news': 'news' };
+  const NAV_TABS = { 'nav:home': 'forYou', 'nav:scores': 'scores', 'nav:standings': 'standings', 'nav:news': 'news' };
 
   function select() {
     if (view === 'player' || !cur) return;
@@ -497,15 +579,20 @@
     if (kind === 'tab') setTab(val);
     else if (kind === 'game') openDetail(val);
     else if (kind === 'watch') openPlayer(val);
+    else if (kind === 'dh') switchDoubleheader(val);
+    else if (kind === 'st') {
+      for (const p of stage.querySelectorAll('.spills .pill')) p.classList.toggle('sel', p === cur);
+      $('.stbody').innerHTML = standingsTable(val);
+    }
     else if (kind === 'story') toast('In the app, the full story opens here.');
     else if (kind === 'nav') {
       if (NAV_TABS[act]) {
         sideSel = act;
         markSide();
         setTab(NAV_TABS[act]);
-        setFocus(pill(NAV_TABS[act]));
+        setFocus(NAV_TABS[act] === 'standings' ? $('.spills .pill.sel') : pill(NAV_TABS[act]));
       } else {
-        toast((cur.dataset.label || 'That') + ' has its own page in the app. This preview covers Home, Scores and News.');
+        toast((cur.dataset.label || 'That') + ' has its own page in the app. This preview covers Home, Scores, Standings and News.');
       }
     }
   }
@@ -514,7 +601,13 @@
     detailReturn = cur;
     views.detail.innerHTML = detail(id);
     show('detail');
-    setFocus(views.detail.querySelector('[data-f]'));
+    setFocus(views.detail.querySelector('.dh .pill.sel') || views.detail.querySelector('[data-f]'));
+  }
+
+  function switchDoubleheader(id) {
+    if (cur && cur.classList.contains('sel')) return;
+    views.detail.innerHTML = detail(id);
+    setFocus(views.detail.querySelector('.dh .pill.sel'));
   }
 
   function openPlayer(id) {
@@ -678,24 +771,22 @@
       await wait(3400);
       say('Swipe down to the hero. It spotlights the biggest game on right now.');
       await press('down', 2700);
-      say('Keep going to Live Now. The focused card lifts toward you.');
-      await press('down', 2300);
-      say('Swipe right to browse every game that’s live.');
-      await press('right', 1100);
-      await press('right', 1800);
-      say('Upcoming puts the marquee matchups first.');
-      await press('down', 1300);
-      await press('right', 900);
-      await press('right', 1600);
-      say('Replays and top stories round out the home screen.');
-      await press('down', 1200);
-      await press('down', 2100);
-      say('Back up to a game that’s on right now…');
-      await until('up', () => cur && cur.closest('.row') === homeScroll.querySelector('.rows .row'));
-      await until('left', () => act() === 'game:g1');
-      await wait(700);
-      say('Click to open it: live score, score by period, recent plays and team stats.');
-      await press('select', 2800);
+      say('Keep going to Live Now. Football leads off, and the focused card lifts toward you.');
+      await press('down', 2700);
+      say('Swipe right to the second football game…');
+      await press('right', 2000);
+      say('…then Carroll at Montana Tech in men’s basketball.');
+      await press('right', 2300);
+      say('Click to open it. Tonight is a doubleheader, so a toggle up top switches games.');
+      await press('select', 3000);
+      say('Swipe left and click for the women’s game, played earlier tonight…');
+      await press('left', 1000);
+      await press('select', 2600);
+      say('…and back to the men’s game, still live.');
+      await press('right', 1000);
+      await press('select', 2200);
+      say('Every game page has the live score, score by period, recent plays and team stats.');
+      await press('down', 1500);
       await press('down', 1700);
       await press('down', 1700);
       await press('down', 1900);
@@ -706,6 +797,13 @@
       say('Press Back to return.');
       await press('back', 1200);
       await press('back', 1700);
+      say('Upcoming puts the marquee matchups first.');
+      await press('down', 1400);
+      await press('right', 900);
+      await press('right', 1500);
+      say('Replays and top stories round out the home screen.');
+      await press('down', 1200);
+      await press('down', 2100);
       say('Swipe left to open the sidebar: scores, standings, every sport and every school.');
       await until('left', () => cur && sec(cur) === 'side');
       await wait(1700);
@@ -716,6 +814,17 @@
       await press('down', 900);
       await press('down', 900);
       await press('down', 1900);
+      say('Standings are one swipe away, for every sport.');
+      await until('left', () => cur && sec(cur) === 'side', 500, 4);
+      await until('down', () => act() === 'nav:standings', 520);
+      await wait(400);
+      await press('select', 2200);
+      say('Switch sports with the pills: here’s men’s basketball.');
+      await press('right', 900);
+      await press('select', 2000);
+      await press('down', 900);
+      await press('down', 900);
+      await press('down', 1800);
       say('That’s the tour. Now take the remote and try it yourself.');
       await until('left', () => cur && sec(cur) === 'side', 500, 4);
       await until('up', () => act() === 'nav:home', 500);

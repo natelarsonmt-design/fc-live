@@ -1,10 +1,13 @@
 # Homestand Live — small-college sports, wherever you watch
 
-An independent app for small-college sports (Apple TV first): live games, scores,
+An independent app for small-college sports: live games, scores,
 live stats, schedules, standings, and news. The Frontier Conference is the
 first conference covered (data from fcsports.org and SIDEARM Stats); more
 NAIA conferences are planned. UI modeled on the Plex Apple TV app
 (floating sidebar, hero screen, poster rows) with ESPN-style sports behavior.
+nLaunch order: iPhone & iPad first (AirPlay any game to the TV), then
+Android & Google TV, then Apple TV. The tvOS app in this repo came first
+and stays; the iOS app shares its models and data layer.
 
 Not affiliated with, endorsed by, or sponsored by the NAIA, any conference,
 or any school. Brand settings (name, logo flag, disclaimer) live in `Brand`
