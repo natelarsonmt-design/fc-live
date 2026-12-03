@@ -16,4 +16,4 @@ jobs:
           node-version: 22
       # Mocked conference site only: CI never calls the real calendars.
       - name: Relay tests
-        run: node --test server/test/
+        run: node --test "server/test/*.test.mjs"

@@ -1,6 +1,6 @@
 // Runs the relay in plain Node (no Cloudflare runtime needed):
-//   node --test test/        (mocked conference site)
-//   LIVE=1 node --test test/ (also fetches each real calendar once)
+//   node --test "test/*.test.mjs"          (mocked conference site)
+//   LIVE=1 node --test "test/*.test.mjs"   (also fetches each real calendar once)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

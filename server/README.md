@@ -12,8 +12,8 @@ android/.../data/Api.kt). Both are `nil`/`null` until the relay is deployed.
 
 ## Test
 
-    node --test test/              # mocked site
-    LIVE=1 node --test test/       # also fetches each real calendar once
+    node --test "test/*.test.mjs"          # mocked site
+    LIVE=1 node --test "test/*.test.mjs"   # also fetches each real calendar once
 
 (`wrangler dev` crashes on this Windows PC; the Node tests cover the logic.)
 
