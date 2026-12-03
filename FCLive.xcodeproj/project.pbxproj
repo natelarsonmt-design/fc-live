@@ -25,6 +25,7 @@
 		9ED56CE353838C95754323ED /* SportSchoolViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFC93DD6893F599E69955DB /* SportSchoolViews.swift */; };
 		B8D98C9182932250C863D1A5 /* standings-mbball.html in Resources */ = {isa = PBXBuildFile; fileRef = 0D044158F7C3AE0CF99EA2A6 /* standings-mbball.html */; };
 		BC6DE292C7A33EE6BACCC78B /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E248DEE512DE7050B58C79D7 /* HomeView.swift */; };
+		BD4673716299AF29CFD54A08 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 79E45A38437C111C7635F0EF /* Assets.xcassets */; };
 		C9EC9CC337D4589447FF6229 /* sidearm-mbball-final.json in Resources */ = {isa = PBXBuildFile; fileRef = 9173115D05AE85D7B35E1B5D /* sidearm-mbball-final.json */; };
 		D0B7DA036E3D3FE06F814B4C /* GameCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81C5AC18ED651553CD1F60F4 /* GameCards.swift */; };
 		D14D1EF401AA0FE366D7F6CF /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AF1BCFA0C1407E37CCDED93 /* Theme.swift */; };
@@ -61,6 +62,7 @@
 		739401E3CF2689A01850BDE5 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		7675445741E092228A65E179 /* FCLive.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FCLive.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		780ADBD485DCA505470D2187 /* Boxscore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Boxscore.swift; sourceTree = "<group>"; };
+		79E45A38437C111C7635F0EF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7DF970C5199C2609D1F0B003 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		81C5AC18ED651553CD1F60F4 /* GameCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCards.swift; sourceTree = "<group>"; };
 		9173115D05AE85D7B35E1B5D /* sidearm-mbball-final.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "sidearm-mbball-final.json"; sourceTree = "<group>"; };
@@ -111,6 +113,7 @@
 		990E2C143472A27862C63997 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
+				79E45A38437C111C7635F0EF /* Assets.xcassets */,
 				780ADBD485DCA505470D2187 /* Boxscore.swift */,
 				9FFA58040D1455B049B1AB38 /* DataService.swift */,
 				D5FF6FAA50D60F7D00C441AA /* FavoritesStore.swift */,
@@ -185,6 +188,7 @@
 			buildConfigurationList = F9B3EA036B59892E1C792802 /* Build configuration list for PBXNativeTarget "FCLive" */;
 			buildPhases = (
 				97702E3B07737F03BF05A9A7 /* Sources */,
+				FD990E7D7B7B7521C407BA52 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -239,6 +243,14 @@
 				80CA70145615A3C73349683B /* sidearm-football-pregame.json in Resources */,
 				C9EC9CC337D4589447FF6229 /* sidearm-mbball-final.json in Resources */,
 				B8D98C9182932250C863D1A5 /* standings-mbball.html in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FD990E7D7B7B7521C407BA52 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BD4673716299AF29CFD54A08 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -365,7 +377,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = org.fcsports.fclive.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.homestandlive.app.tests;
 				SDKROOT = appletvos;
 				TARGETED_DEVICE_FAMILY = 3;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FCLive.app/FCLive";
@@ -381,7 +393,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = org.fcsports.fclive.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.homestandlive.app.tests;
 				SDKROOT = appletvos;
 				TARGETED_DEVICE_FAMILY = 3;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FCLive.app/FCLive";
@@ -399,7 +411,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = org.fcsports.fclive;
+				PRODUCT_BUNDLE_IDENTIFIER = com.homestandlive.app;
 				SDKROOT = appletvos;
 				TARGETED_DEVICE_FAMILY = 3;
 			};
@@ -416,7 +428,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = org.fcsports.fclive;
+				PRODUCT_BUNDLE_IDENTIFIER = com.homestandlive.app;
 				SDKROOT = appletvos;
 				TARGETED_DEVICE_FAMILY = 3;
 			};
