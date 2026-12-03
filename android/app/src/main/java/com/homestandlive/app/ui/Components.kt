@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BeachAccess
+import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.SportsMma
 import androidx.compose.material.icons.filled.SportsBaseball
 import androidx.compose.material.icons.filled.SportsBasketball
 import androidx.compose.material.icons.filled.SportsFootball
@@ -53,19 +56,21 @@ private val timeOnly = fmt("h:mm a")
 private val longDay = fmt("EEEE, MMM d")
 private val fullDate = fmt("EEEE, MMMM d, yyyy 'at' h:mm a")
 private val shortDate = fmt("MMM d, yyyy")
+private val dayOnly = fmt("EEE, MMM d")
 
 fun Instant.dayTimeText(): String = dayTime.format(this)
 fun Instant.timeText(): String = timeOnly.format(this)
 fun Instant.longDayText(): String = longDay.format(this)
 fun Instant.fullText(): String = fullDate.format(this)
 fun Instant.shortDateText(): String = shortDate.format(this)
+fun Instant.dayText(): String = dayOnly.format(this)
 
 /** "2nd Half · 8:42", "Final", "Sat 7:00 PM". */
 val Game.statusLine: String
     get() = when (status) {
         GameStatus.LIVE -> period ?: "Live"
         GameStatus.FINISHED -> period?.takeIf { it.lowercase().startsWith("final") } ?: "Final"
-        GameStatus.UPCOMING -> date.dayTimeText()
+        GameStatus.UPCOMING -> if (allDay) date.dayText() else date.dayTimeText()
     }
 
 /** Doubleheader picker label: "Women's · Final", "Men's · 2nd Half". */
@@ -84,11 +89,35 @@ val Sport.icon: ImageVector
         Sport.FOOTBALL -> Icons.Filled.SportsFootball
         Sport.MENS_BASKETBALL, Sport.WOMENS_BASKETBALL -> Icons.Filled.SportsBasketball
         Sport.VOLLEYBALL -> Icons.Filled.SportsVolleyball
+        Sport.BEACH_VOLLEYBALL -> Icons.Filled.BeachAccess
         Sport.MENS_SOCCER, Sport.WOMENS_SOCCER -> Icons.Filled.SportsSoccer
         Sport.BASEBALL, Sport.SOFTBALL -> Icons.Filled.SportsBaseball
+        Sport.WRESTLING, Sport.WOMENS_WRESTLING -> Icons.Filled.SportsMma
         Sport.MENS_GOLF, Sport.WOMENS_GOLF -> Icons.Filled.SportsGolf
+        Sport.MENS_CROSS_COUNTRY, Sport.WOMENS_CROSS_COUNTRY, Sport.CROSS_COUNTRY,
+        Sport.MENS_INDOOR_TRACK, Sport.WOMENS_INDOOR_TRACK, Sport.MENS_OUTDOOR_TRACK, Sport.WOMENS_OUTDOOR_TRACK,
+        Sport.TRACK_AND_FIELD -> Icons.Filled.DirectionsRun
         else -> Icons.Filled.EmojiEvents
     }
+
+/** A meet on a card or row: its name, then each conference team's finish
+ *  ("3rd of 11 Teams"), best first. */
+@Composable
+fun MeetLines(game: Game, max: Int, badge: Dp = 26.dp) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(game.meet.orEmpty(), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        for (e in game.entries.take(max)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SchoolBadge(e.school, badge)
+                Text(e.school.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                e.result?.let { Text(it.trim(), fontSize = 12.sp, color = HS.textSecondary, maxLines = 1) }
+            }
+        }
+        val more = game.entries.size - max
+        if (more > 0) Text("+$more more", fontSize = 12.sp, color = HS.textSecondary)
+    }
+}
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
@@ -158,8 +187,12 @@ fun GameCard(game: Game, onClick: () -> Unit) {
                 maxLines = 1, modifier = Modifier.weight(1f))
             if (game.status == GameStatus.LIVE) LiveTag()
         }
-        TeamLine(game.away, game)
-        TeamLine(game.home, game)
+        if (game.isMeet) {
+            MeetLines(game, max = 2)
+        } else {
+            TeamLine(game.away, game)
+            TeamLine(game.home, game)
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 game.statusLine,
@@ -187,13 +220,21 @@ fun GameRow(game: Game, onClick: () -> Unit) {
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-            TeamLine(game.away, game, 26.dp)
-            TeamLine(game.home, game, 26.dp)
+            if (game.isMeet) {
+                MeetLines(game, max = 4)
+            } else {
+                TeamLine(game.away, game, 26.dp)
+                TeamLine(game.home, game, 26.dp)
+            }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.width(92.dp)) {
             if (game.status == GameStatus.LIVE) LiveTag()
             Text(
-                if (game.status == GameStatus.UPCOMING) game.date.timeText() else game.statusLine,
+                when {
+                    game.status != GameStatus.UPCOMING -> game.statusLine
+                    game.allDay -> "All day"
+                    else -> game.date.timeText()
+                },
                 color = if (game.status == GameStatus.LIVE) HS.gold else HS.textSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,

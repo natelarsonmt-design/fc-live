@@ -3,6 +3,7 @@ package com.homestandlive.app.data
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
 import com.homestandlive.app.model.GameTeamSide
+import com.homestandlive.app.model.MeetEntry
 import com.homestandlive.app.model.NewsItem
 import com.homestandlive.app.model.School
 import com.homestandlive.app.model.Sport
@@ -105,6 +106,11 @@ object SampleData {
                 videoURL = "https://www.youtube.com/@MontanaTechAthletics/streams", postseason = PLAYOFFS),
             Game("u5", Sport.MENS_BASKETBALL, side(montanaWestern, record = "4-6"), side(dickinsonState, record = "6-4"),
                 at(2, 19), GameStatus.UPCOMING, venue = "Straugh Gymnasium, Dillon"),
+            // Indoor track opens: one card per meet, every conference team entered
+            meet("m-witrack", Sport.WOMENS_INDOOR_TRACK, "Mike Thorson Open", at(1, 12), GameStatus.UPCOMING,
+                listOf(MeetEntry(valleyCity), MeetEntry(mayvilleState), MeetEntry(dickinsonState))),
+            meet("m-mitrack", Sport.MENS_INDOOR_TRACK, "Mike Thorson Open", at(1, 12), GameStatus.UPCOMING,
+                listOf(MeetEntry(valleyCity), MeetEntry(mayvilleState), MeetEntry(dickinsonState))),
         )
     }
 
@@ -131,6 +137,15 @@ object SampleData {
     }
 
     val allGames: List<Game> get() = listOf(liveGame, liveGame2) + upcomingGames + finishedGames
+
+    /** A sample meet: an all-day card with the conference teams entered. */
+    fun meet(id: String, sport: Sport, name: String, date: Instant, status: GameStatus, entries: List<MeetEntry>,
+             venue: String? = null, results: String? = null, postseason: String? = null): Game {
+        val host = School("meet-$id", name, "", FeedMapper.abbreviation(name), "3D4759", "9EA2A2")
+        return Game(id, sport, GameTeamSide(entries.first().school), GameTeamSide(host), date, status,
+            if (status == GameStatus.FINISHED) "Final" else null, venue, statsURL = results, isConference = false,
+            postseason = postseason, meet = name, entries = entries, allDay = true)
+    }
 
     // MARK: News
 

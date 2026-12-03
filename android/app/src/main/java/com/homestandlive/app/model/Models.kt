@@ -16,14 +16,34 @@ enum class Sport(val title: String, val calendarPath: String?) {
     MENS_BASKETBALL("Men's Basketball", "mbball"),
     WOMENS_BASKETBALL("Women's Basketball", "wbball"),
     VOLLEYBALL("Volleyball", "wvball"),
+    BEACH_VOLLEYBALL("Beach Volleyball", "wbvball"),
     MENS_SOCCER("Men's Soccer", "msoc"),
     WOMENS_SOCCER("Women's Soccer", "wsoc"),
     BASEBALL("Baseball", "baseball"),
     SOFTBALL("Softball", "softball"),
+    WRESTLING("Wrestling", "wrestling"),
+    WOMENS_WRESTLING("Women's Wrestling", "wwr"),
     MENS_GOLF("Men's Golf", "mgolf"),
     WOMENS_GOLF("Women's Golf", "wgolf"),
-    CROSS_COUNTRY("Cross Country", "mcross"),
-    TRACK_AND_FIELD("Track & Field", "mtrack");
+    MENS_CROSS_COUNTRY("Men's Cross Country", "mcross"),
+    WOMENS_CROSS_COUNTRY("Women's Cross Country", "wcross"),
+    /** Cascade lists men's and women's cross country as one sport. */
+    CROSS_COUNTRY("Cross Country", "cross"),
+    MENS_INDOOR_TRACK("Men's Indoor Track", "mitrack"),
+    WOMENS_INDOOR_TRACK("Women's Indoor Track", "witrack"),
+    MENS_OUTDOOR_TRACK("Men's Outdoor Track", "mtrack"),
+    WOMENS_OUTDOOR_TRACK("Women's Outdoor Track", "wtrack"),
+    /** Cascade lists all of track & field as one sport. */
+    TRACK_AND_FIELD("Track & Field", "track");
+
+    /** Scored as a field of teams at a meet (place of N), not head to head:
+     *  golf, cross country, track & field. */
+    val isMeetSport: Boolean
+        get() = when (this) {
+            MENS_GOLF, WOMENS_GOLF, MENS_CROSS_COUNTRY, WOMENS_CROSS_COUNTRY, CROSS_COUNTRY,
+            MENS_INDOOR_TRACK, WOMENS_INDOOR_TRACK, MENS_OUTDOOR_TRACK, WOMENS_OUTDOOR_TRACK, TRACK_AND_FIELD -> true
+            else -> false
+        }
 
     /** Baseline audience pull: football is the conference's marquee sport. */
     val prominence: Double
@@ -33,6 +53,8 @@ enum class Sport(val title: String, val calendarPath: String?) {
             VOLLEYBALL -> 55.0
             MENS_SOCCER, WOMENS_SOCCER -> 50.0
             BASEBALL, SOFTBALL -> 45.0
+            WRESTLING -> 40.0
+            WOMENS_WRESTLING, BEACH_VOLLEYBALL -> 35.0
             else -> 30.0
         }
 
@@ -61,6 +83,34 @@ enum class Sport(val title: String, val calendarPath: String?) {
                 Window(201, 228, SeasonPhase.EARLY), Window(301, 420, SeasonPhase.REGULAR),
                 Window(421, 510, SeasonPhase.STRETCH), Window(511, 610, SeasonPhase.POSTSEASON),
             )
+            BEACH_VOLLEYBALL -> listOf(
+                Window(301, 315, SeasonPhase.EARLY), Window(316, 415, SeasonPhase.REGULAR),
+                Window(416, 425, SeasonPhase.STRETCH), Window(426, 510, SeasonPhase.POSTSEASON),
+            )
+            WRESTLING, WOMENS_WRESTLING -> listOf(
+                Window(1101, 1130, SeasonPhase.EARLY), Window(1201, 131, SeasonPhase.REGULAR),
+                Window(201, 220, SeasonPhase.STRETCH), Window(221, 315, SeasonPhase.POSTSEASON),
+            )
+            MENS_CROSS_COUNTRY, WOMENS_CROSS_COUNTRY, CROSS_COUNTRY -> listOf(
+                Window(825, 920, SeasonPhase.EARLY), Window(921, 1025, SeasonPhase.REGULAR),
+                Window(1026, 1105, SeasonPhase.STRETCH), Window(1106, 1122, SeasonPhase.POSTSEASON),
+            )
+            MENS_INDOOR_TRACK, WOMENS_INDOOR_TRACK -> listOf(
+                Window(1201, 1231, SeasonPhase.EARLY), Window(101, 215, SeasonPhase.REGULAR),
+                Window(216, 225, SeasonPhase.STRETCH), Window(226, 310, SeasonPhase.POSTSEASON),
+            )
+            MENS_OUTDOOR_TRACK, WOMENS_OUTDOOR_TRACK -> listOf(
+                Window(301, 325, SeasonPhase.EARLY), Window(326, 420, SeasonPhase.REGULAR),
+                Window(421, 510, SeasonPhase.STRETCH), Window(511, 531, SeasonPhase.POSTSEASON),
+            )
+            TRACK_AND_FIELD -> listOf(
+                Window(1201, 131, SeasonPhase.EARLY), Window(201, 420, SeasonPhase.REGULAR),
+                Window(421, 510, SeasonPhase.STRETCH), Window(511, 531, SeasonPhase.POSTSEASON),
+            )
+            MENS_GOLF, WOMENS_GOLF -> listOf(
+                Window(825, 1031, SeasonPhase.REGULAR), Window(301, 430, SeasonPhase.REGULAR),
+                Window(501, 525, SeasonPhase.POSTSEASON),
+            )
             else -> emptyList()
         }
 
@@ -83,6 +133,11 @@ enum class Sport(val title: String, val calendarPath: String?) {
             WOMENS_BASKETBALL -> MENS_BASKETBALL
             else -> null
         }
+
+    companion object {
+        /** The sport for a SIDEARM shortname ("wrestling", "mcross", ...). */
+        fun fromPath(path: String?): Sport? = entries.firstOrNull { it.calendarPath == path }
+    }
 }
 
 enum class SeasonPhase(val weight: Double) {
@@ -113,6 +168,9 @@ data class GameTeamSide(
     val rank: Int? = null,
 )
 
+/** One team's line at a meet: "3rd of 11 Teams", or null before results. */
+data class MeetEntry(val school: School, val result: String? = null)
+
 data class Game(
     val id: String,
     val sport: Sport,
@@ -129,15 +187,24 @@ data class Game(
     val liveStatsURL: String? = null,
     val postseason: String? = null,
     val isExhibition: Boolean = false,
+    /** Meet name for golf, cross country, track and wrestling tournaments (a
+     *  field of teams, not a matchup); null for head-to-head games. */
+    val meet: String? = null,
+    /** Conference teams at the meet, best finish first. */
+    val entries: List<MeetEntry> = emptyList(),
+    /** Listed by day, without a start time. */
+    val allDay: Boolean = false,
 ) {
+    val isMeet get() = meet != null
     val hasLiveStats get() = liveStatsURL != null
     val isPostseason get() = postseason != null
-    val title get() = "${away.school.abbreviation} at ${home.school.abbreviation}"
-    val longTitle get() = "${away.school.name} at ${home.school.name}"
+    val title get() = meet ?: "${away.school.abbreviation} at ${home.school.abbreviation}"
+    val longTitle get() = meet ?: "${away.school.name} at ${home.school.name}"
     val isWatchable get() = videoURL != null || hlsURL != null
     val showsScores get() = status != GameStatus.UPCOMING
 
-    fun involves(schoolId: String) = home.school.id == schoolId || away.school.id == schoolId
+    fun involves(schoolId: String) =
+        home.school.id == schoolId || away.school.id == schoolId || entries.any { it.school.id == schoolId }
 
     fun isWinner(side: GameTeamSide): Boolean {
         val a = away.score ?: return false
@@ -218,11 +285,13 @@ object Spotlight {
 
         if (game.isPostseason) s += 300
         if (game.isExhibition) s -= 40
+        // A regular-season meet has no matchup or video to lead Home with.
+        if (game.isMeet && !game.isPostseason) s -= 45
         if (game.isConference) s += 20
         for (rank in listOfNotNull(game.home.rank, game.away.rank)) {
             if (rank <= 25) s += (26 - rank).toDouble()
         }
-        if (game.home.school.id in favorites || game.away.school.id in favorites) s += 120
+        if (favorites.any { game.involves(it) }) s += 120
         return s
     }
 

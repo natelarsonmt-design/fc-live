@@ -107,7 +107,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     val mapped = FeedMapper.mapCatalog(feed, _state.value.schools, conference = conference)
                     if (mapped.games.isNotEmpty()) {
                         update(conference) { it.copy(schools = mapped.schools, games = mapped.games, usingLiveData = true) }
-                        refreshStandings(conference, mapped.games.map { it.sport }.toSet())
+                        refreshStandings(conference)
                     }
                 }
 
@@ -138,11 +138,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         update(conference) { st -> st.copy(games = st.games.map { g -> results[g.id]?.apply(g) ?: g }) }
     }
 
-    private suspend fun refreshStandings(conference: Conference, sports: Set<Sport>) {
-        val tables = Sport.entries.filter { it in sports }.mapNotNull { sport ->
-            val html = FCSportsAPI.fetchStandingsHTML(conference, sport) ?: return@mapNotNull null
-            StandingsParser.parse(html, sport, _state.value.schools)
-        }
+    /** Every sport the conference keeps standings for (spring sports show last
+     *  season's final table), in-season sports first. */
+    private suspend fun refreshStandings(conference: Conference) = coroutineScope {
+        val now = Instant.now()
+        val order = conference.standingsSports.sortedByDescending { it.prominence * it.seasonPhase(now).weight }
+        val tables = order.map { sport ->
+            async {
+                FCSportsAPI.fetchStandingsHTML(conference, sport)?.let { StandingsParser.parse(it, sport, _state.value.schools) }
+            }
+        }.awaitAll().filterNotNull()
+        if (tables.isEmpty()) return@coroutineScope
         if (tables.isEmpty()) return
         // Carry national ranks from the standings onto scoreboard rows.
         val ranks = mutableMapOf<String, Int>()
@@ -184,6 +190,6 @@ class FavoritesStore(context: Context, private val key: String = "favorites") {
         fun prioritized(games: List<Game>, ids: Set<String>): List<Game> =
             games.sortedWith(compareByDescending<Game> { involves(it, ids) }.thenBy { it.date })
 
-        fun involves(game: Game, ids: Set<String>) = game.home.school.id in ids || game.away.school.id in ids
+        fun involves(game: Game, ids: Set<String>) = ids.any { game.involves(it) }
     }
 }

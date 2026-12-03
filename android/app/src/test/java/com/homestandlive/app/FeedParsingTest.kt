@@ -300,4 +300,93 @@ class FeedParsingTest {
         assertNull(Conferences.byId("nope"))
         for (c in Conferences.all) assertTrue(c.affiliates.keys.none { it in c.fullMembers })
     }
+
+    // MARK: Every sport on both sites
+
+    @Test fun everySportOnBothSitesMaps() {
+        val frontier = listOf("football", "mbball", "wbball", "wvball", "baseball", "softball",
+            "mcross", "wcross", "mgolf", "wgolf", "mitrack", "witrack", "mtrack", "wtrack")
+        val cascade = listOf("baseball", "mbball", "wbball", "wvball", "wbvball", "msoc", "wsoc", "softball",
+            "cross", "track", "mgolf", "wgolf", "wrestling", "wwr")
+        for (path in frontier + cascade) assertNotNull(path, FeedMapper.sport(path))
+        assertEquals(Sport.WRESTLING, FeedMapper.sport("wrestling"))
+        assertEquals(Sport.WOMENS_WRESTLING, FeedMapper.sport("wwr"))
+        assertEquals(Sport.BEACH_VOLLEYBALL, FeedMapper.sport("wbvball"))
+        assertEquals(Sport.entries.size, Sport.entries.map { it.calendarPath }.toSet().size)
+        for (c in Conferences.all) for (s in c.standingsSports) assertNotNull(s.calendarPath)
+    }
+
+    @Test fun meetPlacings() {
+        assertEquals("3rd of 11 Teams", FeedMapper.placing("3rd of 11 Teams"))
+        assertEquals("4th/9", FeedMapper.placing("4th/9"))
+        assertEquals("T6 of 8", FeedMapper.placing("T6 of 8"))
+        assertEquals("Women: 5th / Men: 7th", FeedMapper.placing("Women: 5th / Men: 7th "))
+        assertEquals("No Team Score", FeedMapper.placing("No Team Score"))
+        assertNull(FeedMapper.placing("7:20 p.m."))
+        assertNull(FeedMapper.placing("TBA"))
+        assertNull(FeedMapper.placing("All Day"))
+        assertNull(FeedMapper.placing(null))
+    }
+
+    @Test fun meetsGroupIntoOneCardPerEvent() {
+        val feed = FeedParser.parse(fixture("calendar-meets.json"))
+        assertEquals(10, feed.size)
+        val games = FeedMapper.mapCatalog(feed, SampleData.schools, fixtureNow, Conferences.frontier).games
+        assertEquals(6, games.size)
+        assertTrue(games.all { it.isMeet })
+
+        val mxc = games.first { it.sport == Sport.MENS_CROSS_COUNTRY }
+        assertEquals("MSU Bobcat Twilight", mxc.meet)
+        assertEquals("MSU Bobcat Twilight", mxc.title)
+        assertEquals(GameStatus.FINISHED, mxc.status)
+        assertEquals(listOf("rocky", "mtech", "umw"), mxc.entries.map { it.school.id })
+        assertEquals("3rd of 11 Teams", mxc.entries.first().result)
+        assertTrue(mxc.statsURL!!.contains("competitivetiming.com"))
+        assertFalse(mxc.allDay)
+        assertTrue(mxc.involves("umw"))
+
+        val wxc = games.first { it.sport == Sport.WOMENS_CROSS_COUNTRY }
+        assertEquals("mtech", wxc.entries.first().school.id)
+        assertNull(wxc.entries.first { it.school.id == "umw" }.result) // "7:20 p.m." is a time, not a finish
+
+        val golf = games.first { it.sport == Sport.WOMENS_GOLF }
+        assertEquals("NDGA Fall Invite Round 1", golf.meet)
+        assertEquals(GameStatus.FINISHED, golf.status)
+        assertEquals("3rd of 5", golf.entries.single().result)
+
+        val track = games.first { it.sport == Sport.MENS_INDOOR_TRACK }
+        assertEquals("Mike Thorson Open", track.meet)
+        assertEquals(GameStatus.UPCOMING, track.status)
+        assertTrue(track.allDay)
+        assertEquals("vcsu", track.entries.single().school.id)
+        assertEquals(4, track.date.atZone(Conferences.frontier.timeZone).dayOfMonth)
+
+        // A regular-season meet never outranks a conference game at the same time.
+        val game = SampleData.allGames.first { it.status == GameStatus.UPCOMING && !it.isMeet }
+        val before = game.date.minusSeconds(3600)
+        val meetThen = track.copy(date = game.date)
+        assertTrue(Spotlight.score(game, before)!! > Spotlight.score(meetThen, before)!!)
+    }
+
+    @Test fun cascadeBeachVolleyballStandings() {
+        val t = StandingsParser.parse(fixture("standings-cascade-wbvball.html"), Sport.BEACH_VOLLEYBALL, CascadeSample.schools)!!
+        assertEquals(6, t.rows.size)
+        assertEquals("sou", t.rows.first().school.id)
+        assertEquals("14-1", t.rows.first().conferenceRecord)
+        assertEquals("24-3", t.rows.first().overallRecord)
+        assertTrue(t.rows.first().clinched)
+        assertFalse(t.rows.first { it.school.id == "corban" }.clinched)
+        assertEquals("0-15", t.rows.first { it.school.id == "simpson" }.conferenceRecord)
+        assertTrue(Sport.BEACH_VOLLEYBALL in Conferences.cascade.standingsSports)
+        assertEquals(setOf(Sport.BEACH_VOLLEYBALL), Conferences.cascade.affiliates["simpson"])
+    }
+
+    @Test fun rssGuessesNewSports() {
+        assertEquals(Sport.WRESTLING, RSSParser.guessSport("Raiders Win Clackamas Open Wrestling Title"))
+        assertEquals(Sport.WOMENS_WRESTLING, RSSParser.guessSport("Women's Wrestling Ranked No. 1"))
+        assertEquals(Sport.BEACH_VOLLEYBALL, RSSParser.guessSport("Corban Beach Volleyball Schedule Released"))
+        assertEquals(Sport.VOLLEYBALL, RSSParser.guessSport("Volleyball Falls in Five"))
+        assertEquals(Sport.WOMENS_CROSS_COUNTRY, RSSParser.guessSport("Women's Cross Country Fourth at Regional"))
+        assertEquals(Sport.CROSS_COUNTRY, RSSParser.guessSport("Cross Country Teams Head to Nationals"))
+    }
 }

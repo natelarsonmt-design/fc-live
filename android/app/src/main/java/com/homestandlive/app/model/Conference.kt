@@ -25,6 +25,8 @@ data class Conference(
     val affiliates: Map<String, Set<Sport>>,
     /** "Football affiliates", "Soccer affiliates". */
     val affiliateLabel: String,
+    /** Sports with a standings page on the conference site (standings.aspx?path=). */
+    val standingsSports: List<Sport>,
 ) {
     val baseURL get() = "https://$host"
 }
@@ -48,6 +50,10 @@ object Conferences {
         fullMembers = setOf("bell", "bsc", "carroll", "dakst", "dsu", "msu", "mtech", "umw", "msun", "uprov", "rocky", "vcsu"),
         affiliates = listOf("acu", "cofi", "eou", "simpson", "sou").associateWith { setOf(Sport.FOOTBALL) },
         affiliateLabel = "Football affiliates",
+        standingsSports = listOf(
+            Sport.FOOTBALL, Sport.MENS_BASKETBALL, Sport.WOMENS_BASKETBALL, Sport.VOLLEYBALL,
+            Sport.BASEBALL, Sport.SOFTBALL,
+        ),
     )
 
     val cascade = Conference(
@@ -65,8 +71,13 @@ object Conferences {
             23 to "rocky", 35 to "bushnell",
         ),
         fullMembers = setOf("bushnell", "cofi", "corban", "eou", "tesc", "lcsc", "nu", "oit", "sou", "wwu", "wpc"),
-        affiliates = listOf("carroll", "rocky", "uprov").associateWith { setOf(Sport.MENS_SOCCER, Sport.WOMENS_SOCCER) },
-        affiliateLabel = "Soccer affiliates",
+        affiliates = listOf("carroll", "rocky", "uprov").associateWith { setOf(Sport.MENS_SOCCER, Sport.WOMENS_SOCCER) } +
+            ("simpson" to setOf(Sport.BEACH_VOLLEYBALL)),
+        affiliateLabel = "Soccer & beach volleyball affiliates",
+        standingsSports = listOf(
+            Sport.VOLLEYBALL, Sport.MENS_SOCCER, Sport.WOMENS_SOCCER, Sport.MENS_BASKETBALL, Sport.WOMENS_BASKETBALL,
+            Sport.BASEBALL, Sport.SOFTBALL, Sport.BEACH_VOLLEYBALL,
+        ),
     )
 
     /** Every conference with live data, in wheel order. */

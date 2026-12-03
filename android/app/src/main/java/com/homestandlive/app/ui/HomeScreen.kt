@@ -157,7 +157,15 @@ fun HeroCard(game: Game, modifier: Modifier = Modifier, onClick: () -> Unit) {
                 maxLines = 1,
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (game.isMeet) {
+            MeetLines(game, max = 3, badge = 32.dp)
+            Text(
+                game.statusLine,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (game.status == GameStatus.LIVE) HS.gold else Color.White.copy(alpha = 0.75f),
+            )
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
             HeroSide(game.away)
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                 if (game.showsScores) {

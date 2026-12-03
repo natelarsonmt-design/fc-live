@@ -3,6 +3,7 @@ package com.homestandlive.app.data
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
 import com.homestandlive.app.model.GameTeamSide
+import com.homestandlive.app.model.MeetEntry
 import com.homestandlive.app.model.NewsItem
 import com.homestandlive.app.model.School
 import com.homestandlive.app.model.Sport
@@ -39,11 +40,12 @@ object CascadeSample {
     val wallaWalla = School("wwu", "Walla Walla", "Wolves", "WWU", "00205B", "B9975B")
     val warnerPacific = School("wpc", "Warner Pacific", "Knights", "WPC", "00539B", "8DC63F")
 
-    /** 11 full members, then the three Frontier schools that play Cascade soccer. */
+    /** 11 full members, then the three Frontier schools that play Cascade
+     *  soccer and Simpson (beach volleyball). */
     val schools = listOf(
         bushnell, s.collegeOfIdaho, corban, s.easternOregon, evergreen, lcState,
         northwest, oregonTech, s.southernOregon, wallaWalla, warnerPacific,
-        s.carroll, s.providence, s.rockyMountain,
+        s.carroll, s.providence, s.rockyMountain, s.simpson,
     )
 
     private fun opp(name: String, abbr: String, color: String = "3D4759") =
@@ -102,6 +104,11 @@ object CascadeSample {
             Game("c-u9", Sport.MENS_BASKETBALL, side(bushnell, record = "4-5"), side(warnerPacific, record = "2-3"),
                 at(2, 18), GameStatus.UPCOMING, venue = "Eugene, Ore.",
                 videoURL = "https://www.youtube.com/@BushnellBeacons/streams"),
+            // Wrestling: a conference dual, scored head to head
+            Game("c-u10", Sport.WRESTLING, side(s.southernOregon, record = "3-1"), side(corban, record = "2-2"),
+                at(2, 19), GameStatus.UPCOMING, venue = "McNeal Pavilion, Ashland"),
+            s.meet("c-m1", Sport.WOMENS_WRESTLING, "Southern Oregon Open", at(4, 12), GameStatus.UPCOMING,
+                listOf(MeetEntry(s.southernOregon), MeetEntry(corban)), venue = "Ashland, Ore."),
 
             // Finals
             Game("c-f1", Sport.VOLLEYBALL, side(s.easternOregon, 3, "34-2"), side(ottawaAZ, 0),
@@ -121,6 +128,10 @@ object CascadeSample {
             Game("c-f6", Sport.MENS_SOCCER, side(okWesleyan, 1), side(s.rockyMountain, 1, "14-0-5"),
                 at(-3, 13), GameStatus.FINISHED, "Final", "NAIA Championships · Orange Beach, Ala.",
                 isConference = false, postseason = "NAIA Men's Soccer Championships"),
+            // A wrestling tournament: team finishes, not a score
+            s.meet("c-m2", Sport.WRESTLING, "Clackamas Open", at(-4, 12), GameStatus.FINISHED,
+                listOf(MeetEntry(s.southernOregon, "2nd of 12 Teams"), MeetEntry(corban, "5th of 12 Teams")),
+                venue = "Oregon City, Ore."),
         )
 
     val news: List<NewsItem>
@@ -174,6 +185,12 @@ object CascadeSample {
             row(s.carroll, "6-2-4", "7-4-7"), row(corban, "5-5-2", "7-9-3"), row(bushnell, "5-6-1", "6-8-3"),
             row(warnerPacific, "4-5-3", "5-6-4"), row(s.providence, "4-8", "4-11"), row(oregonTech, "2-7-3", "5-9-3"),
             row(evergreen, "1-9-2", "1-10-3"), row(wallaWalla, "0-11-1", "0-12-1"),
+        )),
+        // Last spring's final table (real, cascadeconference.org)
+        StandingsTable(Sport.BEACH_VOLLEYBALL, "2026", listOf(
+            row(s.southernOregon, "14-1", "24-3", true), row(corban, "13-2", "28-8"),
+            row(s.collegeOfIdaho, "7-8", "7-10"), row(bushnell, "7-8", "9-14"),
+            row(northwest, "4-11", "4-11"), row(s.simpson, "0-15", "0-21"),
         )),
     )
 

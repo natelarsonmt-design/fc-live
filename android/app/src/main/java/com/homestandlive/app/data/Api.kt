@@ -108,18 +108,40 @@ object RSSParser {
         return out
     }
 
+    /** "w" for a women's-only headline, "m" for men's-only, else null. */
+    private fun gender(h: String): String? {
+        val women = "women" in h
+        val men = "men's" in h.replace("women's", "")
+        return when {
+            women && !men -> "w"
+            men && !women -> "m"
+            else -> null
+        }
+    }
+
     fun guessSport(headline: String): Sport? {
         val h = headline.lowercase()
         return when {
             "football" in h -> Sport.FOOTBALL
             "women's basketball" in h -> Sport.WOMENS_BASKETBALL
             "men's basketball" in h || "basketball" in h -> Sport.MENS_BASKETBALL
+            "beach volleyball" in h || "beach vb" in h -> Sport.BEACH_VOLLEYBALL
             "volleyball" in h -> Sport.VOLLEYBALL
             "soccer" in h -> if ("women" in h) Sport.WOMENS_SOCCER else Sport.MENS_SOCCER
             "softball" in h -> Sport.SOFTBALL
             "baseball" in h -> Sport.BASEBALL
+            "wrestl" in h -> if ("women" in h) Sport.WOMENS_WRESTLING else Sport.WRESTLING
             "golf" in h -> if ("women" in h) Sport.WOMENS_GOLF else Sport.MENS_GOLF
-            "cross country" in h -> Sport.CROSS_COUNTRY
+            "cross country" in h || " xc " in " $h " -> when (gender(h)) {
+                "w" -> Sport.WOMENS_CROSS_COUNTRY
+                "m" -> Sport.MENS_CROSS_COUNTRY
+                else -> Sport.CROSS_COUNTRY
+            }
+            "indoor" in h && "track" in h -> when (gender(h)) {
+                "w" -> Sport.WOMENS_INDOOR_TRACK
+                "m" -> Sport.MENS_INDOOR_TRACK
+                else -> Sport.TRACK_AND_FIELD
+            }
             "track" in h -> Sport.TRACK_AND_FIELD
             else -> null
         }

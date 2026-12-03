@@ -119,18 +119,22 @@ private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onP
         ) {
             if (game.isWatchable) VideoArea(game)
             doubleheader?.let { DoubleheaderPicker(state, game, it, onPick) }
-            ScoreHeader(game, started)
-            if (game.isWatchable) CastHint("Cast this game to your TV and follow the stats here.")
+            if (game.isMeet) {
+                MeetHeader(game)
+            } else {
+                ScoreHeader(game, started)
+                if (game.isWatchable) CastHint("Cast this game to your TV and follow the stats here.")
 
-            when {
-                started != null -> LineScore(started.boxScore(game.away.school.name, game.home.school.name))
-                box?.lineRows?.isNotEmpty() == true -> LineScore(box!!)
-            }
-            val lines = statLines(game, started, box, state.usingLiveData)
-            if (lines.isNotEmpty()) TeamStats(game, lines)
-            if (started != null) {
-                Leaders(game, started)
-                if (started.recentPlays.isNotEmpty()) RecentPlays(started)
+                when {
+                    started != null -> LineScore(started.boxScore(game.away.school.name, game.home.school.name))
+                    box?.lineRows?.isNotEmpty() == true -> LineScore(box!!)
+                }
+                val lines = statLines(game, started, box, state.usingLiveData)
+                if (lines.isNotEmpty()) TeamStats(game, lines)
+                if (started != null) {
+                    Leaders(game, started)
+                    if (started.recentPlays.isNotEmpty()) RecentPlays(started)
+                }
             }
             GameInfo(game) { openExternal(ctx, it) }
         }
@@ -156,6 +160,34 @@ private fun DoubleheaderPicker(state: AppState, game: Game, games: List<Game>, o
                     onClick = { if (g.id != game.id) onPick(g) },
                     shape = SegmentedButtonDefaults.itemShape(i, games.size),
                 ) { Text(state.current(g).doubleheaderLabel, fontSize = 12.sp, maxLines = 1) }
+            }
+        }
+    }
+}
+
+/** A meet page: the event, then each conference team's finish. Full
+ *  individual results live on the timing company's page (Game Info). */
+@Composable
+private fun MeetHeader(game: Game) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HS.surface).padding(16.dp),
+    ) {
+        Text(game.postseason ?: game.sport.title, color = HS.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(game.meet.orEmpty(), fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Text(
+            if (game.status == GameStatus.FINISHED) "Final · ${game.date.longDayText()}"
+            else if (game.allDay) game.date.longDayText() else game.date.fullText(),
+            color = HS.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        )
+    }
+    Panel(if (game.status == GameStatus.FINISHED) "Team Finishes" else "Conference Teams Entered") {
+        for (e in game.entries) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SchoolBadge(e.school, 30.dp)
+                Text(e.school.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(e.result?.trim() ?: "—", fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    color = if (e.result != null) androidx.compose.ui.graphics.Color.White else HS.textSecondary)
             }
         }
     }
@@ -284,16 +316,16 @@ private fun RecentPlays(s: LiveGameStats) {
 @Composable
 private fun GameInfo(game: Game, open: (String) -> Unit) {
     Panel("Game Info") {
-        InfoRow("Date", game.date.fullText())
+        InfoRow("Date", if (game.allDay) game.date.longDayText() else game.date.fullText())
         game.venue?.let { InfoRow("Venue", it) }
         InfoRow("Sport", game.sport.title)
         game.postseason?.let { InfoRow("Event", it) }
-        InfoRow("Type", if (game.isExhibition) "Exhibition" else if (game.isConference) "Conference" else "Non-conference")
+        if (!game.isMeet) InfoRow("Type", if (game.isExhibition) "Exhibition" else if (game.isConference) "Conference" else "Non-conference")
         (game.liveStatsURL ?: game.statsURL)?.let { url ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { open(url) }) {
                 Icon(Icons.Filled.BarChart, null, tint = HS.gold)
                 Spacer(Modifier.width(8.dp))
-                Text("Full stats", color = HS.gold, fontWeight = FontWeight.SemiBold)
+                Text(if (game.isMeet) "Full results" else "Full stats", color = HS.gold, fontWeight = FontWeight.SemiBold)
             }
         }
     }

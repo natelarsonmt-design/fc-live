@@ -6,6 +6,7 @@ import com.homestandlive.app.model.GameTeamSide
 import com.homestandlive.app.model.Conference
 import com.homestandlive.app.model.Conferences
 import com.homestandlive.app.model.MOUNTAIN
+import com.homestandlive.app.model.MeetEntry
 import com.homestandlive.app.model.School
 import com.homestandlive.app.model.Sport
 import com.homestandlive.app.model.StandingRow
@@ -43,6 +44,9 @@ data class FeedGame(
     val statsURL: String?,
     val type: String?,
     val tournamentTitle: String?,
+    /** Free text: "3rd of 11 Teams", "4th/9", "No Team Score", "TBA", "7:20 p.m.". */
+    val resultText: String? = null,
+    val allDay: Boolean? = null,
 )
 
 data class FeedSchool(
@@ -80,6 +84,8 @@ object FeedParser {
                 statsURL = r["media"]["stats"]["url"].str,
                 type = r["type"].str,
                 tournamentTitle = r["tournament"]["title"].str,
+                resultText = r["result_text"].str,
+                allDay = r["all_day"].bool,
             )
         }
     }
@@ -106,17 +112,32 @@ object FeedMapper {
     /** Frontier feed school_id → app school id (see Conference.schoolIDs). */
     val memberSchoolIDs: Map<Int, String> get() = Conferences.frontier.schoolIDs
 
-    fun sport(shortname: String?): Sport? = when (shortname) {
-        "football" -> Sport.FOOTBALL
-        "mbball" -> Sport.MENS_BASKETBALL
-        "wbball" -> Sport.WOMENS_BASKETBALL
-        "wvball" -> Sport.VOLLEYBALL
-        "msoc" -> Sport.MENS_SOCCER
-        "wsoc" -> Sport.WOMENS_SOCCER
-        "baseball" -> Sport.BASEBALL
-        "softball" -> Sport.SOFTBALL
-        else -> null
+    /** Every sport either conference lists, by SIDEARM shortname. */
+    fun sport(shortname: String?): Sport? = Sport.fromPath(shortname)
+
+    private val placeWords = Regex("(?i)\\b\\d+(st|nd|rd|th)\\b")
+    private val placeOf = Regex("(?i)^T?\\d+\\s*(of|/)\\s*\\d+")
+
+    /** A team finish from a meet row's result text ("3rd of 11 Teams",
+     *  "4th/9", "T6 of 8", "Women: 5th / Men: 7th", "No Team Score"), or null
+     *  for times and placeholders ("7:20 p.m.", "TBA", "All Day"). */
+    fun placing(text: String?): String? {
+        val t = text?.trim().orEmpty()
+        if (t.isEmpty()) return null
+        if (placeWords.containsMatchIn(t) || placeOf.containsMatchIn(t) || t.equals("No Team Score", ignoreCase = true)) return t
+        return null
     }
+
+    /** Sort key for a finish: the first number in it ("3rd of 11" → 3). */
+    fun placeRank(result: String?): Int =
+        result?.let { Regex("\\d+").find(it)?.value?.toIntOrNull() } ?: 999
+
+    /** A row that is one team's line at a meet or tournament, not a matchup:
+     *  golf, cross country and track always; other sports (a wrestling
+     *  tournament) when there is no opponent and the result is a placing. */
+    fun isMeetRow(row: FeedGame, sport: Sport): Boolean =
+        sport.isMeetSport ||
+            ((row.opponent?.id ?: 0) == 0 && row.teamScore == null && row.opponentScore == null && placing(row.resultText) != null)
 
     /** How long after tipoff a game without a posted score counts as live. */
     fun liveWindow(sport: Sport): Duration = when (sport) {
@@ -207,6 +228,7 @@ object FeedMapper {
         val seen = mutableSetOf<String>()
         val games = mutableListOf<Game>()
         val ordered = feed.sortedBy { if (it.locationIndicator == "H") 0 else 1 }
+        val meetRows = linkedMapOf<String, MutableList<FeedGame>>()
 
         for (row in ordered) {
             val sport = sport(row.sportShortname) ?: continue
@@ -214,6 +236,14 @@ object FeedMapper {
             val fs = row.school ?: continue
             val presto = fs.id ?: continue
             val schoolSide = byPresto[presto] ?: continue
+
+            // Meets: every school's row for the same event becomes one card.
+            if (isMeetRow(row, sport)) {
+                val title = meetTitle(row, sport)
+                val day = row.date?.take(10) ?: date.atZone(conference.timeZone).toLocalDate().toString()
+                meetRows.getOrPut("${sport.name}|$day|${title.lowercase()}") { mutableListOf() }.add(row)
+                continue
+            }
 
             val key = pairKey(row, sport, date, presto)
             if (key != null && !seen.add(key)) continue
@@ -276,8 +306,73 @@ object FeedMapper {
                 )
             )
         }
+        for (rows in meetRows.values) {
+            mapMeet(rows, byPresto, now, conference)?.let { games.add(it) }
+        }
         games.sortBy { it.date }
         return Catalog(schools, games)
+    }
+
+    private fun meetTitle(row: FeedGame, sport: Sport): String =
+        row.opponent?.title?.trim()?.takeIf { it.isNotEmpty() }
+            ?: row.tournamentTitle?.trim()?.takeIf { it.isNotEmpty() }
+            ?: sport.title
+
+    /** One meet card from every conference school's row for it. Finished once
+     *  any team has a placing; a past meet with no placings and no results
+     *  link was canceled or never reported, so it is dropped. */
+    private fun mapMeet(rows: List<FeedGame>, byPresto: Map<Int, School>, now: Instant, conference: Conference): Game? {
+        val first = rows.first()
+        val sport = sport(first.sportShortname) ?: return null
+        val title = meetTitle(first, sport)
+        val zone = conference.timeZone
+        val day = first.date?.take(10)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: return null
+        val timed = rows.filter { it.allDay != true && it.date?.endsWith("T00:00:00") == false }
+        val allDay = timed.isEmpty()
+        // All-day meets sit at local noon so the day reads right in any US time zone.
+        val date = if (allDay) day.atTime(12, 0).atZone(zone).toInstant()
+            else timed.mapNotNull { date(it, zone) }.minOrNull() ?: return null
+
+        val entries = rows.mapNotNull { r -> r.school?.id?.let { byPresto[it] }?.let { MeetEntry(it, placing(r.resultText)) } }
+            .groupBy { it.school.id }
+            .map { (_, es) -> es.firstOrNull { it.result != null } ?: es.first() }
+            .sortedWith(compareBy<MeetEntry> { placeRank(it.result) }.thenBy { it.school.name })
+        if (entries.isEmpty()) return null
+
+        val results = rows.firstNotNullOfOrNull { cleanURL(it.statsURL, conference) ?: cleanURL(it.boxscoreURL, conference) }
+        val hasPlacing = entries.any { it.result != null }
+        val today = now.atZone(zone).toLocalDate()
+        val status = when {
+            hasPlacing -> GameStatus.FINISHED
+            !day.isBefore(today) -> GameStatus.UPCOMING
+            results != null -> GameStatus.FINISHED
+            else -> return null
+        }
+        val host = School(
+            id = "meet-" + title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-'),
+            name = title,
+            nickname = "",
+            abbreviation = abbreviation(title),
+            colorHex = "3D4759",
+            secondaryHex = "9EA2A2",
+        )
+        return Game(
+            id = "meet-${rows.minOf { it.id }}",
+            sport = sport,
+            home = GameTeamSide(entries.first().school),
+            away = GameTeamSide(host),
+            date = date,
+            status = status,
+            period = if (status == GameStatus.FINISHED) "Final" else null,
+            venue = rows.firstNotNullOfOrNull { it.location?.trim()?.takeIf { l -> l.isNotEmpty() } },
+            videoURL = rows.firstNotNullOfOrNull { cleanURL(it.videoURL, conference) },
+            statsURL = results,
+            isConference = rows.any { it.isConference == true },
+            postseason = postseasonName(first, sport),
+            meet = title,
+            entries = entries,
+            allDay = allDay,
+        )
     }
 
     /** "NAIA Football Championship Series" for postseason rows, else null. */
@@ -289,7 +384,7 @@ object FeedMapper {
         return withSport(cleaned.ifEmpty { title }, sport)
     }
 
-    private val sportWords = listOf("football", "basketball", "volleyball", "soccer", "baseball", "softball", "golf", "track", "cross country")
+    private val sportWords = listOf("football", "basketball", "volleyball", "soccer", "baseball", "softball", "golf", "track", "cross country", "wrestling")
 
     /** "NAIA Championships" says nothing about the sport when several are on
      *  at once, so name it: "NAIA Volleyball Championships",
