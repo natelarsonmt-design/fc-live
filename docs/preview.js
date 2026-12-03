@@ -521,7 +521,8 @@
     '<div class="sheet" id="sheet" role="dialog" aria-label="AirPlay"></div>' +
     '<div class="homebar" aria-hidden="true"></div>' +
     '<div class="tapdot" id="tapdot" aria-hidden="true"></div>' +
-    '<div class="splash" id="splash" aria-hidden="true"><img src="assets/mark.png" alt=""><span class="wm">Homestand<b>LIVE</b></span></div>';
+    '<div class="splash" id="splash" aria-hidden="true"><div class="lk"><div class="lrow"><img src="assets/mark.png" alt=""><span class="wm">Homestand<b>LIVE</b></span></div>' +
+    '<span class="tag">Small-college sports, wherever you watch</span></div></div>';
 
   const $ = (s) => stage.querySelector(s);
   const screensEl = $('#screens');
@@ -677,7 +678,37 @@
     }
   }
 
+  // A mouse can't swipe, so click-and-drag scrolls the sideways rows (game
+  // cards, filter chips) the way a finger would. A drag never counts as a tap.
+  let drag = null;
+  let swallowClick = false;
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    const el = e.target.closest('.track, .fchips');
+    if (el) drag = { el, x: e.clientX, left: el.scrollLeft, moved: false };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = (e.clientX - drag.x) / (stage.getBoundingClientRect().width / W);
+    if (!drag.moved && Math.abs(dx) > 5) {
+      drag.moved = true;
+      drag.el.classList.add('dragging');
+    }
+    if (drag.moved) drag.el.scrollLeft = drag.left - dx;
+  });
+  window.addEventListener('pointerup', () => {
+    if (!drag) return;
+    if (drag.moved) {
+      swallowClick = true;
+      setTimeout(() => { swallowClick = false; }, 0);
+      drag.el.classList.remove('dragging');
+    }
+    drag = null;
+  });
+  stage.addEventListener('dragstart', (e) => e.preventDefault());
+
   stage.addEventListener('click', (e) => {
+    if (swallowClick) { e.stopPropagation(); swallowClick = false; return; }
     const t = e.target.closest('[data-act]');
     if (t && stage.contains(t)) act(t.dataset.act);
   });
@@ -697,9 +728,27 @@
 
   // ---------- splash ----------
 
+  // Same opening as the app: the logo punches in, then a bass boom as the
+  // camera zooms through the home plate. Browsers only allow the sound after
+  // the visitor clicks, so the boom plays when they start the tour.
   const splash = $('#splash');
-  function showSplash() { splash.classList.add('instant'); splash.classList.remove('gone'); void splash.offsetWidth; splash.classList.remove('instant'); }
-  function hideSplash() { splash.classList.add('gone'); }
+  const boom = new Audio('assets/boom.mp3');
+  boom.preload = 'auto';
+  let soundOK = false;
+  function showSplash() {
+    splash.classList.add('instant');
+    splash.classList.remove('gone', 'zoom', 'shown');
+    void splash.offsetWidth;
+    splash.classList.remove('instant');
+    requestAnimationFrame(() => splash.classList.add('shown'));
+  }
+  function zoomSplash() {
+    if (splash.classList.contains('gone')) return;
+    if (soundOK) { boom.currentTime = 0; boom.play().catch(() => {}); }
+    splash.classList.add('zoom');
+    setTimeout(() => splash.classList.add('gone'), 750);
+  }
+  function hideSplash() { splash.classList.add('zoom', 'gone'); }
 
   // ---------- guided tour ----------
 
@@ -769,9 +818,9 @@
     try {
       showSplash();
       say('Opening HomestandLIVE on iPhone…');
-      await wait(1300);
-      hideSplash();
-      await wait(700);
+      await wait(1250);
+      zoomSplash();
+      await wait(1100);
       say('Home leads with the biggest game on right now: tonight’s NAIA football quarterfinal.');
       await wait(3800);
       const hs = scrollOf(roots.home);
@@ -832,6 +881,7 @@
   }
 
   tourBtn.addEventListener('click', () => {
+    soundOK = true;
     if (touring) stopTour();
     else runTour();
   });

@@ -12,9 +12,7 @@ struct HomestandApp: App {
     @State private var showSplash = true
 
     init() {
-        // Playback category: video keeps playing (and AirPlaying) with the
-        // ringer switch off and while the phone is locked.
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        PhoneAudio.useForLaunch()
     }
 
     var body: some Scene {
@@ -44,30 +42,76 @@ struct HomestandApp: App {
     }
 }
 
-/// Launch: the lockup, then a zoom through the home plate into Home
-/// (the same motion as the Apple TV app, sized for a phone).
+/// Audio session policy. Launch uses .ambient so the opening boom respects
+/// the ring/silent switch and mixes with whatever is already playing. Video
+/// switches to .playback so a game keeps playing (and AirPlaying) with the
+/// switch off and while the phone is locked.
+enum PhoneAudio {
+    static func useForLaunch() {
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+    }
+
+    static func useForVideo() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .moviePlayback)
+        try? session.setActive(true)
+    }
+}
+
+/// The opening bass boom (iOS/Sounds/boom.m4a, synthesized for the app).
+@MainActor
+final class LaunchBoom {
+    static let shared = LaunchBoom()
+    private var player: AVAudioPlayer?
+
+    func prepare() {
+        guard player == nil, let url = Bundle.main.url(forResource: "boom", withExtension: "m4a") else { return }
+        player = try? AVAudioPlayer(contentsOf: url)
+        player?.volume = 1
+        player?.prepareToPlay()
+    }
+
+    func play() {
+        prepare()
+        player?.currentTime = 0
+        player?.play()
+    }
+}
+
+/// Launch: the logo punches in, then a bass boom (with a heavy haptic) as
+/// the camera zooms through the home plate into Home. The same motion as
+/// the Apple TV app, sized for a phone.
 struct PhoneSplash: View {
     var done: () -> Void
+    @State private var shown = false
     @State private var zoom = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             FCTheme.background.ignoresSafeArea()
-            VStack(spacing: 16) {
-                BrandLockup(height: 52)
+            VStack(spacing: 18) {
+                BrandLockup(height: 64)
                 Text(Brand.tagline.uppercased())
                     .font(.system(size: 11, weight: .semibold))
                     .kerning(2)
                     .foregroundStyle(FCTheme.textSecondary)
                     .opacity(zoom ? 0 : 1)
             }
-            .scaleEffect(zoom ? 18 : 1, anchor: UnitPoint(x: 0.12, y: 0.42))
+            .padding(.horizontal, 24)
+            .scaleEffect(zoom ? (reduceMotion ? 1 : 22) : (shown ? 1 : 0.82),
+                         anchor: UnitPoint(x: 0.14, y: 0.42))
+            .opacity(shown ? 1 : 0)
         }
         .opacity(zoom ? 0 : 1)
         .task {
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-            withAnimation(.easeIn(duration: 0.6)) { zoom = true }
-            try? await Task.sleep(nanoseconds: 650_000_000)
+            LaunchBoom.shared.prepare()
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) { shown = true }
+            try? await Task.sleep(nanoseconds: 950_000_000)
+            LaunchBoom.shared.play()
+            UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+            withAnimation(.easeIn(duration: reduceMotion ? 0.35 : 0.7)) { zoom = true }
+            try? await Task.sleep(nanoseconds: 750_000_000)
             done()
         }
     }

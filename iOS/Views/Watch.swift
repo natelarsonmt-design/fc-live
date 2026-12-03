@@ -94,6 +94,7 @@ struct InlinePlayer: UIViewControllerRepresentable {
     let url: URL
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
+        PhoneAudio.useForVideo()
         let controller = AVPlayerViewController()
         let player = AVPlayer(url: url)
         player.allowsExternalPlayback = true
@@ -118,6 +119,7 @@ struct YouTubeEmbed: UIViewRepresentable {
     let videoID: String
 
     func makeUIView(context: Context) -> WKWebView {
+        PhoneAudio.useForVideo()
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.allowsAirPlayForMediaPlayback = true
