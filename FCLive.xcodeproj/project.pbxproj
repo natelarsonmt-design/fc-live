@@ -27,6 +27,7 @@
 		65BDF5B19B68B6DA8327107E /* Boxscore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4E00BE1240562FAE38E42B8 /* Boxscore.swift */; };
 		695A39CFDF80C16BD2DB9CB4 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3389266D7F8570E4D6636EE1 /* PlayerView.swift */; };
 		745D1ADCAB918FBBC0DB15C0 /* boxscore-wbball.html in Resources */ = {isa = PBXBuildFile; fileRef = B16CDE84192E3FB65953052F /* boxscore-wbball.html */; };
+		76A1D5899F9C835529104485 /* boom.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 7278EFB2D97FDAEEDEA338B0 /* boom.m4a */; };
 		80CA70145615A3C73349683B /* sidearm-football-pregame.json in Resources */ = {isa = PBXBuildFile; fileRef = A75A4F9B2A0A5671B0D6138F /* sidearm-football-pregame.json */; };
 		83E2274BC260AB805F2CE662 /* GameScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C620C5B287C39589FC779A77 /* GameScreen.swift */; };
 		9ED56CE353838C95754323ED /* SportSchoolViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFC93DD6893F599E69955DB /* SportSchoolViews.swift */; };
@@ -76,6 +77,7 @@
 		61078EFB60C85E036BC8A906 /* HomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeScreen.swift; sourceTree = "<group>"; };
 		62C4334518F2EA147F613BA8 /* SampleData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleData.swift; sourceTree = "<group>"; };
 		6CFE575CDD73602C05960539 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
+		7278EFB2D97FDAEEDEA338B0 /* boom.m4a */ = {isa = PBXFileReference; path = boom.m4a; sourceTree = "<group>"; };
 		739401E3CF2689A01850BDE5 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		7675445741E092228A65E179 /* FCLive.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FCLive.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		79E45A38437C111C7635F0EF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -125,6 +127,7 @@
 				3909F8D6B01DD8A2F5FFBFAF /* Assets.xcassets */,
 				16D414E257E979CCE59DDFA9 /* HomestandApp.swift */,
 				9CE40A2CD4EEEB8ABAAC20F3 /* Info.plist */,
+				E87CA3958A97AFF060CEBD9F /* Sounds */,
 				79A39B010F7422E446A7506A /* Views */,
 			);
 			path = iOS;
@@ -216,6 +219,14 @@
 				CCE189BDD8141D463B4DABCC /* StandingsView.swift */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		E87CA3958A97AFF060CEBD9F /* Sounds */ = {
+			isa = PBXGroup;
+			children = (
+				7278EFB2D97FDAEEDEA338B0 /* boom.m4a */,
+			);
+			path = Sounds;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -327,6 +338,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A3AED218780F165084C33CF7 /* Assets.xcassets in Resources */,
+				76A1D5899F9C835529104485 /* boom.m4a in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
