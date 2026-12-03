@@ -2,7 +2,7 @@
 # to produce FCLive.xcodeproj (see README.md).
 name: FCLive
 options:
-  bundleIdPrefix: org.fcsports
+  bundleIdPrefix: com.homestandlive
   deploymentTarget:
     tvOS: "17.0"
 settings:
@@ -18,13 +18,14 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: FC Live
+        CFBundleDisplayName: Homestand Live
         UILaunchScreen: {}
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: org.fcsports.fclive
+        PRODUCT_BUNDLE_IDENTIFIER: com.homestandlive.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
   FCLiveTests:
     type: bundle.unit-test
@@ -37,7 +38,7 @@ targets:
       - target: FCLive
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: org.fcsports.fclive.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.homestandlive.app.tests
 schemes:
   FCLive:
     build:

@@ -1,0 +1,196 @@
+# Generates the tvOS app icon layers and top shelf images for Homestand Live
+# into Sources/Assets.xcassets. Windows PowerShell 5.1 + System.Drawing.
+#   powershell -ExecutionPolicy Bypass -File tools/make-brand-art.ps1
+param([string]$Root = (Split-Path -Parent $PSScriptRoot))
+
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+
+public static class BrandArt {
+    static Color Navy = ColorTranslator.FromHtml("#0B1220");
+    static Color NavyTop = ColorTranslator.FromHtml("#1C2F55");
+    static Color Gold = ColorTranslator.FromHtml("#F2B01E");
+    static Color GoldLight = ColorTranslator.FromHtml("#FFC94A");
+    static Color Live = ColorTranslator.FromHtml("#E5484D");
+
+    static Bitmap Canvas(int w, int h, out Graphics g) {
+        var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.Clear(Color.Transparent);
+        return bmp;
+    }
+
+    static void Background(Graphics g, int w, int h) {
+        using (var b = new LinearGradientBrush(new Rectangle(0, 0, w, h), NavyTop, Navy, 90f))
+            g.FillRectangle(b, 0, 0, w, h);
+        // soft gold glow, upper right
+        using (var path = new GraphicsPath()) {
+            path.AddEllipse(w * 0.45f, -h * 0.6f, w * 0.9f, h * 1.4f);
+            using (var pb = new PathGradientBrush(path)) {
+                pb.CenterColor = Color.FromArgb(70, Gold);
+                pb.SurroundColors = new[] { Color.FromArgb(0, Gold) };
+                g.FillPath(pb, path);
+            }
+        }
+        // stadium-light stripes
+        using (var pen = new Pen(Color.FromArgb(14, Color.White), Math.Max(2, h / 40f)))
+            for (int i = -2; i < 8; i++)
+                g.DrawLine(pen, w * (0.1f * i), h, w * (0.1f * i + 0.35f), 0);
+    }
+
+    static PointF[] Plate(float cx, float cy, float s) {
+        float x = cx - s / 2, y = cy - s / 2;
+        return new[] {
+            new PointF(x, y), new PointF(x + s, y), new PointF(x + s, y + s * 0.5f),
+            new PointF(cx, y + s), new PointF(x, y + s * 0.5f)
+        };
+    }
+
+    static void DrawPlate(Graphics g, float cx, float cy, float s) {
+        var pts = Plate(cx, cy, s);
+        // drop shadow
+        using (var sh = new SolidBrush(Color.FromArgb(90, 0, 0, 0))) {
+            var shadow = Plate(cx + s * 0.03f, cy + s * 0.05f, s);
+            g.FillPolygon(sh, shadow);
+        }
+        using (var b = new LinearGradientBrush(new RectangleF(cx - s / 2, cy - s / 2, s, s), GoldLight, Gold, 90f))
+            g.FillPolygon(b, pts);
+        using (var pen = new Pen(Color.FromArgb(235, Color.White), Math.Max(2, s * 0.045f)) { LineJoin = LineJoin.Round })
+            g.DrawPolygon(pen, pts);
+    }
+
+    static void DrawPlay(Graphics g, float cx, float cy, float s) {
+        float w = s * 0.30f, h = s * 0.34f;
+        float x = cx - w / 2 + s * 0.035f, y = cy - h / 2 - s * 0.07f;
+        using (var b = new SolidBrush(Navy))
+            g.FillPolygon(b, new[] { new PointF(x, y), new PointF(x + w, y + h / 2), new PointF(x, y + h) });
+    }
+
+    static void DrawLivePill(Graphics g, float x, float y, float height) {
+        using (var f = new Font("Segoe UI Black", height * 0.55f, FontStyle.Regular, GraphicsUnit.Pixel)) {
+            var size = g.MeasureString("LIVE", f);
+            float w = size.Width + height * 0.4f;
+            var rect = new RectangleF(x, y, w, height);
+            using (var path = Rounded(rect, height * 0.22f))
+            using (var b = new SolidBrush(Live)) g.FillPath(b, path);
+            using (var tb = new SolidBrush(Color.White)) {
+                var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                g.DrawString("LIVE", f, tb, rect, fmt);
+            }
+        }
+    }
+
+    static GraphicsPath Rounded(RectangleF r, float rad) {
+        var p = new GraphicsPath(); float d = rad * 2;
+        p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure(); return p;
+    }
+
+    // ---- App icon layers (400x240-shaped canvases at any scale) ----
+    public static void IconBack(string file, int w, int h) {
+        Graphics g; using (var bmp = Canvas(w, h, out g)) { Background(g, w, h); g.Dispose(); bmp.Save(file, ImageFormat.Png); }
+    }
+    public static void IconMiddle(string file, int w, int h) {
+        Graphics g; using (var bmp = Canvas(w, h, out g)) { DrawPlate(g, w / 2f, h * 0.47f, h * 0.62f); g.Dispose(); bmp.Save(file, ImageFormat.Png); }
+    }
+    public static void IconFront(string file, int w, int h) {
+        Graphics g; using (var bmp = Canvas(w, h, out g)) {
+            float s = h * 0.62f;
+            DrawPlay(g, w / 2f, h * 0.47f, s);
+            DrawLivePill(g, w / 2f + s * 0.18f, h * 0.47f + s * 0.30f, s * 0.24f);
+            g.Dispose(); bmp.Save(file, ImageFormat.Png);
+        }
+    }
+
+    // ---- Top shelf banner ----
+    public static void TopShelf(string file, int w, int h) {
+        Graphics g; using (var bmp = Canvas(w, h, out g)) {
+            Background(g, w, h);
+            float s = h * 0.46f, cx = w * 0.5f - h * 0.95f, cy = h * 0.48f;
+            DrawPlate(g, cx, cy, s);
+            DrawPlay(g, cx, cy, s);
+            float tx = cx + s * 0.75f;
+            using (var f = new Font("Segoe UI Black", h * 0.21f, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var b = new SolidBrush(Color.White))
+                g.DrawString("HOMESTAND", f, b, tx, cy - h * 0.25f);
+            DrawLivePill(g, tx + h * 0.02f, cy + h * 0.02f, h * 0.11f);
+            using (var f2 = new Font("Segoe UI Semibold", h * 0.055f, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var b2 = new SolidBrush(Color.FromArgb(190, Color.White)))
+                g.DrawString("SMALL-COLLEGE SPORTS ON YOUR TV", f2, b2, tx + h * 0.24f, cy + h * 0.035f);
+            g.Dispose(); bmp.Save(file, ImageFormat.Png);
+        }
+    }
+}
+'@
+
+$cat = Join-Path $Root "Sources/Assets.xcassets"
+$brand = Join-Path $cat "App Icon & Top Shelf Image.brandassets"
+$info = '"info" : { "author" : "xcode", "version" : 1 }'
+
+function Write-Json($path, $text) {
+    New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
+    [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding($false)))
+}
+
+Write-Json "$cat/Contents.json" "{ $info }"
+Write-Json "$brand/Contents.json" @"
+{
+  "assets" : [
+    { "filename" : "App Icon - App Store.imagestack", "idiom" : "tv", "role" : "primary-app-icon", "size" : "1280x768" },
+    { "filename" : "App Icon.imagestack", "idiom" : "tv", "role" : "primary-app-icon", "size" : "400x240" },
+    { "filename" : "Top Shelf Image Wide.imageset", "idiom" : "tv", "role" : "top-shelf-image-wide", "size" : "2320x720" },
+    { "filename" : "Top Shelf Image.imageset", "idiom" : "tv", "role" : "top-shelf-image", "size" : "1920x720" }
+  ],
+  $info
+}
+"@
+
+function Make-Stack($name, $w, $h, [int[]]$scales) {
+    $stack = "$brand/$name.imagestack"
+    Write-Json "$stack/Contents.json" @"
+{
+  "layers" : [ { "filename" : "Front.imagestacklayer" }, { "filename" : "Middle.imagestacklayer" }, { "filename" : "Back.imagestacklayer" } ],
+  $info
+}
+"@
+    foreach ($layer in "Front", "Middle", "Back") {
+        $set = "$stack/$layer.imagestacklayer/Content.imageset"
+        Write-Json "$stack/$layer.imagestacklayer/Contents.json" "{ $info }"
+        $images = @()
+        foreach ($s in $scales) {
+            $file = "$($layer.ToLower())@$($s)x.png"
+            $images += "{ `"filename`" : `"$file`", `"idiom`" : `"tv`", `"scale`" : `"$($s)x`" }"
+            $path = Join-Path $set $file
+            New-Item -ItemType Directory -Force $set | Out-Null
+            switch ($layer) {
+                "Back"   { [BrandArt]::IconBack($path, $w * $s, $h * $s) }
+                "Middle" { [BrandArt]::IconMiddle($path, $w * $s, $h * $s) }
+                "Front"  { [BrandArt]::IconFront($path, $w * $s, $h * $s) }
+            }
+        }
+        Write-Json "$set/Contents.json" "{ `"images`" : [ $($images -join ', ') ], $info }"
+    }
+}
+
+function Make-Shelf($name, $w, $h) {
+    $set = "$brand/$name.imageset"
+    New-Item -ItemType Directory -Force $set | Out-Null
+    [BrandArt]::TopShelf((Join-Path $set "shelf@1x.png"), $w, $h)
+    [BrandArt]::TopShelf((Join-Path $set "shelf@2x.png"), $w * 2, $h * 2)
+    Write-Json "$set/Contents.json" "{ `"images`" : [ { `"filename`" : `"shelf@1x.png`", `"idiom`" : `"tv`", `"scale`" : `"1x`" }, { `"filename`" : `"shelf@2x.png`", `"idiom`" : `"tv`", `"scale`" : `"2x`" } ], $info }"
+}
+
+if (Test-Path $brand) { Remove-Item -Recurse -Force $brand }
+Make-Stack "App Icon" 400 240 @(1, 2)
+Make-Stack "App Icon - App Store" 1280 768 @(1)
+Make-Shelf "Top Shelf Image" 1920 720
+Make-Shelf "Top Shelf Image Wide" 2320 720
+Write-Output "Brand art written to $cat"

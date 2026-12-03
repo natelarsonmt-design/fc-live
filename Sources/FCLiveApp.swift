@@ -33,8 +33,8 @@ struct FCLiveApp: App {
     }
 }
 
-/// Launch: the conference wagon logo, then a zoom all the way through it
-/// into the Home screen.
+/// Launch: the Homestand lockup, then a zoom all the way through the home
+/// plate into the Home screen.
 struct LaunchSplash: View {
     var done: () -> Void
     @State private var zoom = false
@@ -43,26 +43,15 @@ struct LaunchSplash: View {
         ZStack {
             FCTheme.background.ignoresSafeArea()
 
-            AsyncImage(url: FCTheme.conferenceLogoURL) { phase in
-                if let image = phase.image {
-                    image
-                        .resizable()
-                        .scaledToFit()
-                        .padding(30)
-                        .background(RoundedRectangle(cornerRadius: 26).fill(Color.white))
-                } else {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 26)
-                            .fill(LinearGradient(colors: [FCTheme.gold, FCTheme.gold.opacity(0.7)],
-                                                 startPoint: .top, endPoint: .bottom))
-                        Text("FC")
-                            .font(.system(size: 150, weight: .black, design: .rounded))
-                            .foregroundStyle(FCTheme.background)
-                    }
-                }
+            VStack(spacing: 34) {
+                BrandLockup(height: 150)
+                Text(Brand.tagline.uppercased())
+                    .font(.system(size: 22, weight: .semibold))
+                    .kerning(4)
+                    .foregroundStyle(FCTheme.textSecondary)
+                    .opacity(zoom ? 0 : 1)
             }
-            .frame(width: 560, height: 410)
-            .scaleEffect(zoom ? 18 : 1)
+            .scaleEffect(zoom ? 18 : 1, anchor: UnitPoint(x: 0.12, y: 0.42))
         }
         .opacity(zoom ? 0 : 1)
         .task {

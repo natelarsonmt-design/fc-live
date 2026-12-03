@@ -60,13 +60,19 @@ struct SettingsView: View {
                 .font(.system(size: 24, weight: .semibold))
 
                 section("About") {
-                    infoRow("App", "FC Live — Frontier Conference")
-                    infoRow("Data", "fcsports.org (PrestoSports)")
+                    infoRow("App", Brand.name)
+                    infoRow("Coverage", "Frontier Conference (more NAIA conferences coming)")
+                    infoRow("Data", "Public conference & school sites (fcsports.org, SIDEARM Stats)")
                     infoRow("Video", "School streams via YouTube · HLS when available")
                     infoRow("Status", model.usingLiveData ? "Live data connected" : "Demo data")
                     if let refreshed = model.lastRefreshed {
                         infoRow("Last refresh", refreshed.formatted(.dateTime.hour().minute().second()))
                     }
+                    Text(Brand.disclaimer)
+                        .font(.system(size: 17))
+                        .foregroundStyle(FCTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
                 }
             }
             .padding(.horizontal, 60)

@@ -57,45 +57,17 @@ struct SidebarView: View {
     // MARK: pieces
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // The conference wagon logo (light-background artwork, so it
-            // sits on a white card); the gold FC crest is the offline fallback.
-            AsyncImage(url: FCTheme.conferenceLogoURL) { phase in
-                if let image = phase.image {
-                    image
-                        .resizable()
-                        .scaledToFit()
-                        .padding(expanded ? 12 : 5)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(
-                            RoundedRectangle(cornerRadius: expanded ? 16 : 10)
-                                .fill(Color.white)
-                        )
-                } else {
-                    crest
-                }
-            }
-            .frame(width: expanded ? 200 : 64, height: expanded ? 136 : 44)
-
+        Group {
             if expanded {
-                Text("FC LIVE")
-                    .font(.system(size: 26, weight: .heavy))
-                    .kerning(1)
+                BrandLockup(height: 56)
                     .transition(.opacity)
+            } else {
+                BrandMark(size: 44)
+                    .frame(width: 64, height: 44)
             }
         }
+        .frame(height: expanded ? 80 : 44, alignment: .leading)
         .padding(.leading, 6)
-    }
-
-    private var crest: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(LinearGradient(colors: [FCTheme.gold, FCTheme.gold.opacity(0.7)],
-                                     startPoint: .top, endPoint: .bottom))
-            Text("FC")
-                .font(.system(size: expanded ? 34 : 20, weight: .black, design: .rounded))
-                .foregroundStyle(FCTheme.background)
-        }
     }
 
     private func sectionLabel(_ text: String) -> some View {
