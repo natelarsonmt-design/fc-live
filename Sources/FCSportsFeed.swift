@@ -22,13 +22,25 @@ struct FeedGame: Decodable {
     let result: FeedResult?
     let media: FeedMedia?
     let oppGameID: Int?
+    let type: String?                // "R" regular, "P" postseason, "S" scrimmage/exhibition
+    let tournament: FeedTournament?  // e.g. "2026 NAIA Football Championship Series"
 
     enum CodingKeys: String, CodingKey {
-        case id, date, time, location, sport, school, opponent, result, media
+        case id, date, time, location, sport, school, opponent, result, media, type, tournament
         case dateUTC = "date_utc"
         case locationIndicator = "location_indicator"
         case isConference = "is_conference"
         case oppGameID = "opp_game_id"
+    }
+}
+
+struct FeedTournament: Decodable {
+    let title: String?
+    let isChampionship: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case title
+        case isChampionship = "is_championship"
     }
 }
 
@@ -298,12 +310,26 @@ enum FeedMapper {
                 hlsURL: nil,
                 statsURL: status == .finished ? (boxscore ?? liveStats) : liveStats,
                 isConference: row.isConference ?? false,
-                liveStatsURL: sidearm
+                liveStatsURL: sidearm,
+                postseason: postseasonName(of: row),
+                isExhibition: row.type == "S"
             ))
         }
 
         games.sort { $0.date < $1.date }
         return (schools, games)
+    }
+
+    /// Event name for postseason games ("NAIA Football Championship Series"),
+    /// nil for the regular season. Tournament rows count even if not typed "P".
+    static func postseasonName(of row: FeedGame) -> String? {
+        let title = row.tournament?.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard row.type == "P" || (title?.isEmpty == false) else { return nil }
+        guard let title, !title.isEmpty else { return "Postseason" }
+        // Drop a leading season ("2026 " / "2026-27 ").
+        let cleaned = title.replacingOccurrences(of: #"^\d{4}(-\d{2,4})?\s+"#, with: "",
+                                                 options: .regularExpression)
+        return cleaned.isEmpty ? title : cleaned
     }
 
     static func abbreviation(for title: String) -> String {

@@ -24,9 +24,15 @@ final class AppModel: ObservableObject {
         recentFinals.filter { $0.isWatchable }
     }
 
-    /// The hero: a live game if one is on, otherwise the next big matchup.
-    var featured: Game? {
-        liveGames.first ?? upcoming.first ?? recentFinals.first
+    /// The hero: the top Spotlight game — playoffs and in-season marquee
+    /// sports lead, live games jump up, favorites get a boost.
+    func featured(favorites: Set<String> = []) -> Game? {
+        Spotlight.featured(games, favorites: favorites)
+    }
+
+    /// Playoff rows for Home ("NAIA Football Championship Series", …).
+    var postseasonEvents: [PostseasonEvent] {
+        Spotlight.postseasonEvents(games)
     }
 
     func games(for school: School) -> [Game] {

@@ -56,10 +56,9 @@ struct ScoresContent: View {
         .padding(.horizontal, 4)
     }
 
+    /// Sports in season order: playoff sports first, then whatever is peaking.
     private var activeSports: [Sport] {
-        var seen: [Sport] = []
-        for g in model.games where !seen.contains(g.sport) { seen.append(g.sport) }
-        return seen
+        Spotlight.sportOrder(model.games)
     }
 
     private func filtered(_ games: [Game]) -> [Game] {

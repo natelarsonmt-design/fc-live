@@ -321,6 +321,94 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertEqual(western.liveStatsURL?.host, "umwbulldogs.com")
     }
 
+    // MARK: Spotlight (Home featuring by sport + time of year)
+
+    private func day(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso)! }
+
+    func testPostseasonFlagFromFeed() throws {
+        let mapped = FeedMapper.mapCatalog(try loadFeed(), base: SampleData.schools, now: fixtureNow)
+        let playoffs = mapped.games.filter(\.isPostseason)
+        XCTAssertEqual(playoffs.count, 4, "2 first-round + 2 quarterfinal FC football games")
+        for g in playoffs {
+            XCTAssertEqual(g.sport, .football)
+            XCTAssertEqual(g.postseason, "NAIA Football Championship Series")
+        }
+        XCTAssertFalse(mapped.games.contains { $0.sport != .football && $0.isPostseason })
+    }
+
+    func testSeasonPhases() {
+        XCTAssertEqual(Sport.football.seasonPhase(on: day("2026-12-02T18:00:00Z")), .postseason)
+        XCTAssertEqual(Sport.football.seasonPhase(on: day("2026-10-01T18:00:00Z")), .regular)
+        XCTAssertEqual(Sport.football.seasonPhase(on: day("2027-02-01T18:00:00Z")), .off)
+        XCTAssertEqual(Sport.mensBasketball.seasonPhase(on: day("2026-11-15T18:00:00Z")), .early)
+        XCTAssertEqual(Sport.mensBasketball.seasonPhase(on: day("2026-12-02T18:00:00Z")), .regular)
+        XCTAssertEqual(Sport.mensBasketball.seasonPhase(on: day("2027-01-15T18:00:00Z")), .regular)
+        XCTAssertEqual(Sport.womensBasketball.seasonPhase(on: day("2027-03-05T18:00:00Z")), .postseason)
+        XCTAssertEqual(Sport.softball.seasonPhase(on: day("2027-05-20T18:00:00Z")), .postseason)
+        XCTAssertEqual(Sport.baseball.seasonPhase(on: day("2026-12-02T18:00:00Z")), .off)
+    }
+
+    func testPlayoffFootballLeadsHomeDuringPlayoffs() throws {
+        let mapped = FeedMapper.mapCatalog(try loadFeed(), base: SampleData.schools, now: fixtureNow)
+        let hero = try XCTUnwrap(Spotlight.featured(mapped.games, now: fixtureNow))
+        XCTAssertEqual(hero.sport, .football, "got \(hero.longTitle)")
+        XCTAssertTrue(hero.isPostseason)
+        XCTAssertEqual(hero.status, .upcoming)
+        // Saturday's earlier kickoff: College of Idaho vs Indiana Wesleyan.
+        XCTAssertEqual(hero.home.school.id, "cofi")
+
+        // Basketball tips off sooner, but the playoff games rank ahead of it.
+        let ranked = Spotlight.ranked(mapped.games, now: fixtureNow)
+        XCTAssertEqual(ranked.prefix(2).map(\.sport), [.football, .football])
+
+        let events = Spotlight.postseasonEvents(mapped.games, now: fixtureNow)
+        XCTAssertEqual(events.map(\.name), ["NAIA Football Championship Series"])
+        XCTAssertEqual(events[0].games.first?.status, .upcoming)
+        XCTAssertEqual(events[0].games.last?.status, .finished)
+
+        XCTAssertEqual(Spotlight.sportOrder(mapped.games, now: fixtureNow).first, .football)
+    }
+
+    private func spotlightGame(_ sport: Sport, _ status: GameStatus, at date: Date,
+                               postseason: String? = nil) -> Game {
+        Game(id: UUID().uuidString, sport: sport,
+             home: GameTeamSide(school: SampleData.montanaTech, score: nil, record: nil, rank: nil),
+             away: GameTeamSide(school: SampleData.carroll, score: nil, record: nil, rank: nil),
+             date: date, status: status, period: nil, venue: nil, videoURL: nil, hlsURL: nil,
+             statsURL: nil, isConference: true, postseason: postseason)
+    }
+
+    func testLiveGameBeatsPlayoffGameAWeekAway() {
+        let now = day("2026-12-03T03:00:00Z")
+        let live = spotlightGame(.womensBasketball, .live, at: now.addingTimeInterval(-1800))
+        let nextWeek = spotlightGame(.football, .upcoming, at: now.addingTimeInterval(8 * 86400),
+                                     postseason: "NAIA Football Championship Series")
+        let thisWeek = spotlightGame(.football, .upcoming, at: now.addingTimeInterval(2 * 86400),
+                                     postseason: "NAIA Football Championship Series")
+        XCTAssertEqual(Spotlight.featured([nextWeek, live], now: now)?.id, live.id)
+        XCTAssertEqual(Spotlight.featured([thisWeek, live], now: now)?.id, thisWeek.id)
+    }
+
+    func testInSeasonSportOutranksOffSeasonSport() {
+        let now = day("2027-01-20T18:00:00Z")   // basketball season, football off
+        let hoops = spotlightGame(.mensBasketball, .upcoming, at: now.addingTimeInterval(86400))
+        let football = spotlightGame(.football, .upcoming, at: now.addingTimeInterval(86400))
+        XCTAssertEqual(Spotlight.featured([football, hoops], now: now)?.id, hoops.id)
+    }
+
+    func testFavoritesBoostAndFallback() {
+        let now = day("2027-01-20T18:00:00Z")
+        var mine = spotlightGame(.womensBasketball, .upcoming, at: now.addingTimeInterval(2 * 86400))
+        mine.home.school = SampleData.rockyMountain
+        let other = spotlightGame(.mensBasketball, .upcoming, at: now.addingTimeInterval(86400))
+        XCTAssertEqual(Spotlight.featured([other, mine], now: now)?.id, other.id)
+        XCTAssertEqual(Spotlight.featured([other, mine], now: now, favorites: ["rocky"])?.id, mine.id)
+
+        // Nothing inside the spotlight window: still show the next game.
+        let far = spotlightGame(.baseball, .upcoming, at: now.addingTimeInterval(40 * 86400))
+        XCTAssertEqual(Spotlight.featured([far], now: now)?.id, far.id)
+    }
+
     // MARK: News RSS
 
     func testNewsRSSParses() throws {

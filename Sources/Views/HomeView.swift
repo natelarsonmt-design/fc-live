@@ -39,12 +39,18 @@ struct HomeView: View {
 
     @ViewBuilder
     private var forYou: some View {
-        if let featured = model.featured {
+        let featured = model.featured(favorites: favorites.schoolIDs)
+        if let featured {
             HeroSection(game: featured)
         }
 
         VStack(alignment: .leading, spacing: 40) {
             GameRow(title: "Live Now", games: model.liveGames, accent: FCTheme.live)
+
+            // Playoffs get their own row while they're on.
+            ForEach(model.postseasonEvents) { event in
+                GameRow(title: event.name, games: event.games, accent: FCTheme.gold)
+            }
 
             if !favorites.schoolIDs.isEmpty {
                 GameRow(
@@ -54,7 +60,7 @@ struct HomeView: View {
                 )
             }
 
-            GameRow(title: "Upcoming", games: model.upcoming)
+            GameRow(title: "Upcoming", games: upcomingBySpotlight)
             GameRow(title: "Replays", games: model.replays)
 
             VStack(alignment: .leading, spacing: 18) {
@@ -76,6 +82,15 @@ struct HomeView: View {
             }
         }
         .padding(.horizontal, 60)
+    }
+
+    /// The next ~10 days ranked by Spotlight (marquee games first), then the
+    /// rest of the schedule by date.
+    private var upcomingBySpotlight: [Game] {
+        let upcoming = model.upcoming
+        let ranked = Spotlight.ranked(upcoming, favorites: favorites.schoolIDs)
+        let rankedIDs = Set(ranked.map(\.id))
+        return ranked + upcoming.filter { !rankedIDs.contains($0.id) }
     }
 }
 
@@ -121,13 +136,24 @@ struct HeroSection: View {
                 }
 
             VStack(alignment: .leading, spacing: 20) {
-                if game.status == .live {
-                    LiveBadge()
-                } else {
-                    Text(game.status == .upcoming ? "UP NEXT" : "FINAL")
-                        .font(.system(size: 20, weight: .heavy))
-                        .kerning(3)
-                        .foregroundStyle(FCTheme.gold)
+                HStack(spacing: 18) {
+                    if game.status == .live {
+                        LiveBadge()
+                    } else {
+                        Text(game.status == .upcoming ? "UP NEXT" : "FINAL")
+                            .font(.system(size: 20, weight: .heavy))
+                            .kerning(3)
+                            .foregroundStyle(FCTheme.gold)
+                    }
+                    if let event = game.postseason {
+                        Label(event.uppercased(), systemImage: "trophy.fill")
+                            .font(.system(size: 18, weight: .heavy))
+                            .kerning(1.5)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(Color.white.opacity(0.16)))
+                    }
                 }
 
                 // Giant two-line matchup title, like DUNKIRK filling the hero
