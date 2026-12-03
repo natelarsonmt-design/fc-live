@@ -153,6 +153,8 @@ function Write-Json($path, $text) {
     [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding($false)))
 }
 
+# Clear old art first: the collection Contents.json below must survive.
+if (Test-Path $brand) { Remove-Item -Recurse -Force $brand }
 Write-Json "$cat/Contents.json" "{ $info }"
 Write-Json "$brand/Contents.json" @"
 {
@@ -201,7 +203,6 @@ function Make-Shelf($name, $w, $h) {
     Write-Json "$set/Contents.json" "{ `"images`" : [ { `"filename`" : `"shelf@1x.png`", `"idiom`" : `"tv`", `"scale`" : `"1x`" }, { `"filename`" : `"shelf@2x.png`", `"idiom`" : `"tv`", `"scale`" : `"2x`" } ], $info }"
 }
 
-if (Test-Path $brand) { Remove-Item -Recurse -Force $brand }
 Make-Stack "App Icon" 400 240 @(1, 2)
 Make-Stack "App Icon - App Store" 1280 768 @(1)
 Make-Shelf "Top Shelf Image" 1920 720
