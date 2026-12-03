@@ -265,6 +265,19 @@ public static class BrandArt {
         }
     }
 
+    // ---- iPhone / iPad app icon: the mark on the navy wash, square, opaque ----
+    public static void PhoneIcon(string file, int n) {
+        Graphics g; using (var bmp = Canvas(n, n, out g)) {
+            g.Clear(Navy);
+            Background(g, n, n);
+            float s = n * 0.70f, cx = n / 2f - n * 0.01f, cy = n / 2f - n * 0.015f;
+            DrawPlate(g, cx, cy, s);
+            DrawPlay(g, cx, cy, s);
+            DrawStampOnPlate(g, n, n, cx, cy, s);
+            g.Dispose(); SaveOpaque(bmp, file);
+        }
+    }
+
     // ---- Top shelf banner ----
     public static void TopShelf(string file, int w, int h) {
         Graphics g; using (var bmp = Canvas(w, h, out g)) {
@@ -363,4 +376,18 @@ New-Item -ItemType Directory -Force $mark | Out-Null
 [BrandArt]::Mark((Join-Path $mark "mark@1x.png"), 256)
 [BrandArt]::Mark((Join-Path $mark "mark@2x.png"), 512)
 Write-Json "$mark/Contents.json" "{ `"images`" : [ { `"filename`" : `"mark@1x.png`", `"idiom`" : `"tv`", `"scale`" : `"1x`" }, { `"filename`" : `"mark@2x.png`", `"idiom`" : `"tv`", `"scale`" : `"2x`" } ], $info }"
-Write-Output "Brand art written to $cat"
+
+# iPhone & iPad app (iOS/Assets.xcassets): app icon + the same mark.
+$ios = Join-Path $Root "iOS/Assets.xcassets"
+New-Item -ItemType Directory -Force $ios | Out-Null
+Write-Json "$ios/Contents.json" "{ $info }"
+$icon = "$ios/AppIcon.appiconset"
+New-Item -ItemType Directory -Force $icon | Out-Null
+[BrandArt]::PhoneIcon((Join-Path $icon "icon-1024.png"), 1024)
+Write-Json "$icon/Contents.json" "{ `"images`" : [ { `"filename`" : `"icon-1024.png`", `"idiom`" : `"universal`", `"platform`" : `"ios`", `"size`" : `"1024x1024`" } ], $info }"
+$iosMark = "$ios/BrandMark.imageset"
+New-Item -ItemType Directory -Force $iosMark | Out-Null
+[BrandArt]::Mark((Join-Path $iosMark "mark@2x.png"), 512)
+[BrandArt]::Mark((Join-Path $iosMark "mark@3x.png"), 768)
+Write-Json "$iosMark/Contents.json" "{ `"images`" : [ { `"filename`" : `"mark@2x.png`", `"idiom`" : `"universal`", `"scale`" : `"2x`" }, { `"filename`" : `"mark@3x.png`", `"idiom`" : `"universal`", `"scale`" : `"3x`" } ], $info }"
+Write-Output "Brand art written to $cat and $ios"

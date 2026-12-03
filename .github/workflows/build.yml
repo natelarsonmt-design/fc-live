@@ -1,4 +1,4 @@
-﻿name: Build FC Live (tvOS)
+name: Build Homestand Live (iOS + tvOS)
 
 on:
   push:
@@ -35,6 +35,15 @@ jobs:
           -destination 'platform=tvOS Simulator,name=Apple TV'
           CODE_SIGNING_ALLOWED=NO
           test
+
+      - name: Build iPhone & iPad app (iOS Simulator)
+        run: >
+          xcodebuild
+          -project FCLive.xcodeproj
+          -scheme HomestandLive
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO
+          build
 
       - name: Export generated Xcode project
         uses: actions/upload-artifact@v4
