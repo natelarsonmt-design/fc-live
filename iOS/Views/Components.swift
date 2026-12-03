@@ -49,6 +49,7 @@ extension Game {
             if let p = period, p.lowercased().hasPrefix("final") { return p }
             return "Final"
         case .upcoming:
+            if allDay { return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
             return date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
         }
     }
@@ -101,6 +102,42 @@ struct TeamLine: View {
     }
 }
 
+/// A meet on a card or row: its name, then each conference team's finish
+/// ("3rd of 11 Teams"), best first.
+struct MeetLines: View {
+    let game: Game
+    var max: Int
+    var badge: CGFloat = 26
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(game.meet ?? "")
+                .font(.subheadline.weight(.bold))
+                .lineLimit(2)
+            ForEach(game.entries.prefix(max), id: \.school.id) { entry in
+                HStack(spacing: 10) {
+                    SchoolBadge(school: entry.school, size: badge)
+                    Text(entry.school.name)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    if let result = entry.result {
+                        Text(result)
+                            .font(.caption)
+                            .foregroundStyle(FCTheme.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            if game.entries.count > max {
+                Text("+\(game.entries.count - max) more")
+                    .font(.caption)
+                    .foregroundStyle(FCTheme.textSecondary)
+            }
+        }
+    }
+}
+
 /// Poster card for the horizontal rows on Home.
 struct GameCard: View {
     let game: Game
@@ -116,8 +153,12 @@ struct GameCard: View {
             .font(.caption.weight(.semibold))
             .foregroundStyle(FCTheme.textSecondary)
 
-            TeamLine(side: game.away, game: game)
-            TeamLine(side: game.home, game: game)
+            if game.isMeet {
+                MeetLines(game: game, max: 2)
+            } else {
+                TeamLine(side: game.away, game: game)
+                TeamLine(side: game.home, game: game)
+            }
 
             HStack {
                 Text(game.statusLine)
@@ -149,14 +190,18 @@ struct GameRow: View {
     var body: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                TeamLine(side: game.away, game: game, badge: 26)
-                TeamLine(side: game.home, game: game, badge: 26)
+                if game.isMeet {
+                    MeetLines(game: game, max: 4)
+                } else {
+                    TeamLine(side: game.away, game: game, badge: 26)
+                    TeamLine(side: game.home, game: game, badge: 26)
+                }
             }
             VStack(alignment: .trailing, spacing: 4) {
                 if game.status == .live { LiveTag() }
-                Text(game.status == .upcoming
-                     ? game.date.formatted(date: .omitted, time: .shortened)
-                     : game.statusLine)
+                Text(game.status != .upcoming ? game.statusLine
+                     : game.allDay ? "All day"
+                     : game.date.formatted(date: .omitted, time: .shortened))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(game.status == .live ? FCTheme.gold : FCTheme.textSecondary)
                 Text(game.sport.rawValue)

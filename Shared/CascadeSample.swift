@@ -35,11 +35,12 @@ enum CascadeSample {
     static let wallaWalla = School(id: "wwu", name: "Walla Walla", nickname: "Wolves", abbreviation: "WWU", colorHex: "00205B", secondaryHex: "B9975B", youtubeChannel: nil)
     static let warnerPacific = School(id: "wpc", name: "Warner Pacific", nickname: "Knights", abbreviation: "WPC", colorHex: "00539B", secondaryHex: "8DC63F", youtubeChannel: nil)
 
-    /// 11 full members, then the three Frontier schools that play Cascade soccer.
+    /// 11 full members, then the three Frontier schools that play Cascade
+    /// soccer and Simpson (beach volleyball).
     static let schools: [School] = [
         bushnell, S.collegeOfIdaho, corban, S.easternOregon, evergreen, lcState,
         northwest, oregonTech, S.southernOregon, wallaWalla, warnerPacific,
-        S.carroll, S.providence, S.rockyMountain,
+        S.carroll, S.providence, S.rockyMountain, S.simpson,
     ]
 
     private static func opp(_ name: String, _ abbr: String, _ color: String = "3D4759") -> School {
@@ -111,6 +112,12 @@ enum CascadeSample {
             Game(id: "c-u9", sport: .mensBasketball, home: side(bushnell, nil, "4-5"), away: side(warnerPacific, nil, "2-3"),
                  date: at(2, 18), status: .upcoming, period: nil, venue: "Eugene, Ore.",
                  videoURL: URL(string: "https://www.youtube.com/@BushnellBeacons/streams"), hlsURL: nil, statsURL: nil),
+            // Wrestling: a conference dual, scored head to head
+            Game(id: "c-u10", sport: .wrestling, home: side(S.southernOregon, nil, "3-1"), away: side(corban, nil, "2-2"),
+                 date: at(2, 19), status: .upcoming, period: nil, venue: "McNeal Pavilion, Ashland",
+                 videoURL: nil, hlsURL: nil, statsURL: nil),
+            S.meet(id: "c-m1", sport: .womensWrestling, name: "Southern Oregon Open", date: at(4, 12), status: .upcoming,
+                   entries: [MeetEntry(school: S.southernOregon), MeetEntry(school: corban)], venue: "Ashland, Ore."),
 
             // Finals
             Game(id: "c-f1", sport: .volleyball, home: side(S.easternOregon, 3, "34-2"), away: side(ottawaAZ, 0),
@@ -132,6 +139,11 @@ enum CascadeSample {
             Game(id: "c-f6", sport: .mensSoccer, home: side(okWesleyan, 1), away: side(S.rockyMountain, 1, "14-0-5"),
                  date: at(-3, 13), status: .finished, period: "Final", venue: "NAIA Championships · Orange Beach, Ala.",
                  videoURL: nil, hlsURL: nil, statsURL: nil, isConference: false, postseason: "NAIA Men's Soccer Championships"),
+            // A wrestling tournament: team finishes, not a score
+            S.meet(id: "c-m2", sport: .wrestling, name: "Clackamas Open", date: at(-4, 12), status: .finished,
+                   entries: [MeetEntry(school: S.southernOregon, result: "2nd of 12 Teams"),
+                             MeetEntry(school: corban, result: "5th of 12 Teams")],
+                   venue: "Oregon City, Ore."),
         ]
     }
 
@@ -188,6 +200,12 @@ enum CascadeSample {
             row(corban, "5-5-2", "7-9-3"), row(bushnell, "5-6-1", "6-8-3"), row(warnerPacific, "4-5-3", "5-6-4"),
             row(S.providence, "4-8", "4-11"), row(oregonTech, "2-7-3", "5-9-3"), row(evergreen, "1-9-2", "1-10-3"),
             row(wallaWalla, "0-11-1", "0-12-1"),
+        ]),
+        // Last spring's final table (real, cascadeconference.org)
+        StandingsTable(sport: .beachVolleyball, season: "2026", rows: [
+            row(S.southernOregon, "14-1", "24-3", clinched: true), row(corban, "13-2", "28-8"),
+            row(S.collegeOfIdaho, "7-8", "7-10"), row(bushnell, "7-8", "9-14"),
+            row(northwest, "4-11", "4-11"), row(S.simpson, "0-15", "0-21"),
         ]),
     ]
 

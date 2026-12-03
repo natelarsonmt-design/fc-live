@@ -115,6 +115,12 @@ struct HeroCard: View {
                     .lineLimit(1)
             }
 
+            if game.isMeet {
+                MeetLines(game: game, max: 3, badge: 32)
+                Text(game.statusLine)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(game.status == .live ? FCTheme.gold : .white.opacity(0.75))
+            } else {
             HStack(alignment: .center) {
                 side(game.away)
                 Spacer()
@@ -131,6 +137,7 @@ struct HeroCard: View {
                 }
                 Spacer()
                 side(game.home)
+            }
             }
 
             if game.isWatchable {

@@ -105,7 +105,25 @@ enum SampleData {
              away: GameTeamSide(school: dickinsonState, record: "6-4"),
              date: at(dayOffset: 2, hour: 19), status: .upcoming,
              venue: "Straugh Gymnasium, Dillon"),
+        // Indoor track opens: one card per meet, every conference team entered
+        meet(id: "m-witrack", sport: .womensIndoorTrack, name: "Mike Thorson Open",
+             date: at(dayOffset: 1, hour: 12), status: .upcoming,
+             entries: [MeetEntry(school: valleyCity), MeetEntry(school: mayvilleState), MeetEntry(school: dickinsonState)]),
+        meet(id: "m-mitrack", sport: .mensIndoorTrack, name: "Mike Thorson Open",
+             date: at(dayOffset: 1, hour: 12), status: .upcoming,
+             entries: [MeetEntry(school: valleyCity), MeetEntry(school: mayvilleState), MeetEntry(school: dickinsonState)]),
     ]
+
+    /// A sample meet: an all-day card with the conference teams entered.
+    static func meet(id: String, sport: Sport, name: String, date: Date, status: GameStatus,
+                     entries: [MeetEntry], venue: String? = nil, postseason: String? = nil) -> Game {
+        let host = School(id: "meet-\(id)", name: name, nickname: "", abbreviation: FeedMapper.abbreviation(for: name),
+                          colorHex: "3D4759", secondaryHex: "9EA2A2", youtubeChannel: nil)
+        return Game(id: id, sport: sport, home: GameTeamSide(school: entries[0].school), away: GameTeamSide(school: host),
+                    date: date, status: status, period: status == .finished ? "Final" : nil, venue: venue,
+                    videoURL: nil, hlsURL: nil, statsURL: nil, isConference: false, postseason: postseason,
+                    meet: name, entries: entries, allDay: true)
+    }
 
     static let finishedGames: [Game] = [
         // Women's half of tonight's Carroll at Montana Tech doubleheader

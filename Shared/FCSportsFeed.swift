@@ -24,9 +24,13 @@ struct FeedGame: Decodable {
     let oppGameID: Int?
     let type: String?                // "R" regular, "P" postseason, "S" scrimmage/exhibition
     let tournament: FeedTournament?  // e.g. "2026 NAIA Football Championship Series"
+    let resultText: String?          // "3rd of 11 Teams", "4th/9", "No Team Score", "TBA", "7:20 p.m."
+    let allDay: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id, date, time, location, sport, school, opponent, result, media, type, tournament
+        case resultText = "result_text"
+        case allDay = "all_day"
         case dateUTC = "date_utc"
         case locationIndicator = "location_indicator"
         case isConference = "is_conference"
@@ -125,18 +129,116 @@ enum FeedMapper {
     /// Frontier feed school_id → app school id (see Conference.schoolIDs).
     static var memberSchoolIDs: [Int: String] { Conferences.frontier.schoolIDs }
 
+    /// Every sport either conference lists, by SIDEARM shortname.
     static func sport(fromShortname shortname: String?) -> Sport? {
-        switch shortname {
-        case "football": return .football
-        case "mbball": return .mensBasketball
-        case "wbball": return .womensBasketball
-        case "wvball": return .volleyball
-        case "msoc": return .mensSoccer
-        case "wsoc": return .womensSoccer
-        case "baseball": return .baseball
-        case "softball": return .softball
-        default: return nil
+        Sport.from(path: shortname)
+    }
+
+    /// A team finish from a meet row's result text ("3rd of 11 Teams",
+    /// "4th/9", "T6 of 8", "Women: 5th / Men: 7th", "No Team Score"), or nil
+    /// for times and placeholders ("7:20 p.m.", "TBA", "All Day").
+    static func placing(_ text: String?) -> String? {
+        guard let t = text?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+        let ordinal = t.range(of: #"\b\d+(st|nd|rd|th)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        let ofN = t.range(of: #"^T?\d+\s*(of|/)\s*\d+"#, options: [.regularExpression, .caseInsensitive]) != nil
+        if ordinal || ofN || t.caseInsensitiveCompare("No Team Score") == .orderedSame { return t }
+        return nil
+    }
+
+    /// Sort key for a finish: the first number in it ("3rd of 11" → 3).
+    static func placeRank(_ result: String?) -> Int {
+        guard let result, let r = result.range(of: #"\d+"#, options: .regularExpression) else { return 999 }
+        return Int(result[r]) ?? 999
+    }
+
+    /// A row that is one team's line at a meet or tournament, not a matchup:
+    /// golf, cross country and track always; other sports (a wrestling
+    /// tournament) when there is no opponent and the result is a placing.
+    static func isMeetRow(_ row: FeedGame, sport: Sport) -> Bool {
+        if sport.isMeetSport { return true }
+        return (row.opponent?.id ?? 0) == 0 && row.result?.teamScore?.value == nil
+            && row.result?.opponentScore?.value == nil && placing(row.resultText) != nil
+    }
+
+    private static func meetTitle(_ row: FeedGame, sport: Sport) -> String {
+        for raw in [row.opponent?.title, row.tournament?.title] {
+            if let t = raw?.trimmingCharacters(in: .whitespaces), !t.isEmpty { return t }
         }
+        return sport.rawValue
+    }
+
+    /// One meet card from every conference school's row for it. Finished
+    /// once any team has a placing; a past meet with no placings and no
+    /// results link was canceled or never reported, so it is dropped.
+    static func mapMeet(_ rows: [FeedGame], byPresto: [Int: School], now: Date, conference: Conference) -> Game? {
+        guard let first = rows.first, let sport = sport(fromShortname: first.sport?.shortname),
+              let dayText = first.date?.prefix(10) else { return nil }
+        let title = meetTitle(first, sport: sport)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = conference.timeZone
+        let dayParts = dayText.split(separator: "-").compactMap { Int($0) }
+        guard dayParts.count == 3,
+              let dayStart = cal.date(from: DateComponents(year: dayParts[0], month: dayParts[1], day: dayParts[2]))
+        else { return nil }
+
+        let timed = rows.filter { $0.allDay != true && $0.date?.hasSuffix("T00:00:00") == false }
+        let allDay = timed.isEmpty
+        // All-day meets sit at local noon so the day reads right in any US time zone.
+        let date: Date
+        if allDay {
+            date = dayStart.addingTimeInterval(12 * 3600)
+        } else if let earliest = timed.compactMap({ Self.date(of: $0, in: conference.timeZone) }).min() {
+            date = earliest
+        } else {
+            return nil
+        }
+
+        var bySchool: [String: MeetEntry] = [:]
+        for row in rows {
+            guard let presto = row.school?.id, let school = byPresto[presto] else { continue }
+            let entry = MeetEntry(school: school, result: placing(row.resultText))
+            if bySchool[school.id]?.result == nil { bySchool[school.id] = entry }
+        }
+        let entries = bySchool.values.sorted {
+            let ra = placeRank($0.result), rb = placeRank($1.result)
+            return ra != rb ? ra < rb : $0.school.name < $1.school.name
+        }
+        guard let lead = entries.first else { return nil }
+
+        let results = rows.lazy.compactMap { cleanURL($0.media?.stats?.url, conference: conference)
+            ?? cleanURL($0.result?.boxscore?.url, conference: conference) }.first
+        let hasPlacing = entries.contains { $0.result != nil }
+        let today = cal.startOfDay(for: now)
+        let status: GameStatus
+        if hasPlacing { status = .finished }
+        else if dayStart >= today { status = .upcoming }
+        else if results != nil { status = .finished }
+        else { return nil }
+
+        let slug = title.lowercased().replacingOccurrences(of: #"[^a-z0-9]+"#, with: "-", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        let host = School(id: "meet-" + slug, name: title, nickname: "", abbreviation: abbreviation(for: title),
+                          colorHex: "3D4759", secondaryHex: "9EA2A2", youtubeChannel: nil)
+        return Game(
+            id: "meet-\(rows.map(\.id).min() ?? first.id)",
+            sport: sport,
+            home: GameTeamSide(school: lead.school, score: nil, record: nil, rank: nil),
+            away: GameTeamSide(school: host, score: nil, record: nil, rank: nil),
+            date: date,
+            status: status,
+            period: status == .finished ? "Final" : nil,
+            venue: rows.lazy.compactMap { $0.location?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty },
+            videoURL: rows.lazy.compactMap { cleanURL($0.media?.video?.url, conference: conference) }.first,
+            hlsURL: nil,
+            statsURL: results,
+            isConference: rows.contains { $0.isConference == true },
+            liveStatsURL: nil,
+            postseason: postseasonName(of: first, sport: sport),
+            isExhibition: false,
+            meet: title,
+            entries: entries,
+            allDay: allDay
+        )
     }
 
     /// How long after tipoff a game without a posted score counts as live.
@@ -246,12 +348,24 @@ enum FeedMapper {
             if sidearmLinks[key] == nil { sidearmLinks[key] = link }
         }
 
+        var meetRows: [String: [FeedGame]] = [:]
+        var meetOrder: [String] = []
+
         for row in ordered {
             guard let sport = sport(fromShortname: row.sport?.shortname),
                   let date = dateOf(row),
                   let fs = row.school, let presto = fs.id,
                   let schoolSide = byPresto[presto]
             else { continue }
+
+            // Meets: every school's row for the same event becomes one card.
+            if isMeetRow(row, sport: sport) {
+                let day = row.date.map { String($0.prefix(10)) } ?? "\(Int(date.timeIntervalSince1970) / 86400)"
+                let key = "\(sport.rawValue)|\(day)|\(meetTitle(row, sport: sport).lowercased())"
+                if meetRows[key] == nil { meetOrder.append(key) }
+                meetRows[key, default: []].append(row)
+                continue
+            }
 
             // Dedup conference pairs: same sport + date + unordered school pair.
             let key = pairKey(row, sport, date, presto)
@@ -324,6 +438,12 @@ enum FeedMapper {
             ))
         }
 
+        for key in meetOrder {
+            if let meet = mapMeet(meetRows[key] ?? [], byPresto: byPresto, now: now, conference: conference) {
+                games.append(meet)
+            }
+        }
+
         games.sort { $0.date < $1.date }
         return (schools, games)
     }
@@ -341,7 +461,7 @@ enum FeedMapper {
     }
 
     private static let sportWords = ["football", "basketball", "volleyball", "soccer", "baseball",
-                                     "softball", "golf", "track", "cross country"]
+                                     "softball", "golf", "track", "cross country", "wrestling"]
 
     /// "NAIA Championships" says nothing about the sport when several are on
     /// at once, so name it: "NAIA Volleyball Championships",

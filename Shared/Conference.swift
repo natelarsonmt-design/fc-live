@@ -25,6 +25,8 @@ struct Conference: Identifiable, Hashable {
     let affiliates: [String: Set<Sport>]
     /// "Football affiliates", "Soccer affiliates".
     let affiliateLabel: String
+    /// Sports with a standings page on the conference site (standings.aspx?path=).
+    let standingsSports: [Sport]
 
     var baseURL: URL { URL(string: "https://\(host)")! }
 
@@ -50,7 +52,8 @@ enum Conferences {
         ],
         fullMembers: ["bell", "bsc", "carroll", "dakst", "dsu", "msu", "mtech", "umw", "msun", "uprov", "rocky", "vcsu"],
         affiliates: Dictionary(uniqueKeysWithValues: ["acu", "cofi", "eou", "simpson", "sou"].map { ($0, Set([Sport.football])) }),
-        affiliateLabel: "Football affiliates"
+        affiliateLabel: "Football affiliates",
+        standingsSports: [.football, .mensBasketball, .womensBasketball, .volleyball, .baseball, .softball]
     )
 
     static let cascade = Conference(
@@ -68,8 +71,11 @@ enum Conferences {
             23: "rocky", 35: "bushnell",
         ],
         fullMembers: ["bushnell", "cofi", "corban", "eou", "tesc", "lcsc", "nu", "oit", "sou", "wwu", "wpc"],
-        affiliates: Dictionary(uniqueKeysWithValues: ["carroll", "rocky", "uprov"].map { ($0, Set([Sport.mensSoccer, .womensSoccer])) }),
-        affiliateLabel: "Soccer affiliates"
+        affiliates: Dictionary(uniqueKeysWithValues: ["carroll", "rocky", "uprov"].map { ($0, Set([Sport.mensSoccer, .womensSoccer])) })
+            .merging(["simpson": [.beachVolleyball]]) { a, _ in a },
+        affiliateLabel: "Soccer & beach volleyball affiliates",
+        standingsSports: [.volleyball, .mensSoccer, .womensSoccer, .mensBasketball, .womensBasketball,
+                          .baseball, .softball, .beachVolleyball]
     )
 
     /// Every conference with live data, in wheel order.

@@ -44,6 +44,6 @@ final class FavoritesStore: ObservableObject {
     }
 
     func involvesFavorite(_ game: Game) -> Bool {
-        schoolIDs.contains(game.home.school.id) || schoolIDs.contains(game.away.school.id)
+        schoolIDs.contains(where: game.involves)
     }
 }

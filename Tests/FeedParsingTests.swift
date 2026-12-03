@@ -566,6 +566,105 @@ final class FeedParsingTests: XCTestCase {
             }
         }
         XCTAssertEqual(SampleData.set(for: Conferences.cascade).standings.map(\.sport),
-                       [.mensBasketball, .womensBasketball, .volleyball, .mensSoccer, .womensSoccer])
+                       [.mensBasketball, .womensBasketball, .volleyball, .mensSoccer, .womensSoccer, .beachVolleyball])
+    }
+
+    // MARK: Every sport on both sites
+
+    func testEverySportOnBothSitesMaps() {
+        let frontier = ["football", "mbball", "wbball", "wvball", "baseball", "softball",
+                        "mcross", "wcross", "mgolf", "wgolf", "mitrack", "witrack", "mtrack", "wtrack"]
+        let cascade = ["baseball", "mbball", "wbball", "wvball", "wbvball", "msoc", "wsoc", "softball",
+                       "cross", "track", "mgolf", "wgolf", "wrestling", "wwr"]
+        for path in frontier + cascade {
+            XCTAssertNotNil(FeedMapper.sport(fromShortname: path), path)
+        }
+        XCTAssertEqual(FeedMapper.sport(fromShortname: "wrestling"), .wrestling)
+        XCTAssertEqual(FeedMapper.sport(fromShortname: "wwr"), .womensWrestling)
+        XCTAssertEqual(FeedMapper.sport(fromShortname: "wbvball"), .beachVolleyball)
+        XCTAssertEqual(Set(Sport.allCases.map(\.calendarPath)).count, Sport.allCases.count)
+        for c in Conferences.all {
+            for s in c.standingsSports { XCTAssertNotNil(s.calendarPath) }
+        }
+    }
+
+    func testMeetPlacings() {
+        XCTAssertEqual(FeedMapper.placing("3rd of 11 Teams"), "3rd of 11 Teams")
+        XCTAssertEqual(FeedMapper.placing("4th/9"), "4th/9")
+        XCTAssertEqual(FeedMapper.placing("T6 of 8"), "T6 of 8")
+        XCTAssertEqual(FeedMapper.placing("Women: 5th / Men: 7th "), "Women: 5th / Men: 7th")
+        XCTAssertEqual(FeedMapper.placing("No Team Score"), "No Team Score")
+        XCTAssertNil(FeedMapper.placing("7:20 p.m."))
+        XCTAssertNil(FeedMapper.placing("TBA"))
+        XCTAssertNil(FeedMapper.placing("All Day"))
+        XCTAssertNil(FeedMapper.placing(nil))
+    }
+
+    func testMeetsGroupIntoOneCardPerEvent() throws {
+        let feed = try JSONDecoder().decode([FeedGame].self, from: try fixture("calendar-meets", "json"))
+        XCTAssertEqual(feed.count, 10)
+        let games = FeedMapper.mapCatalog(feed, base: SampleData.schools, now: fixtureNow,
+                                          conference: Conferences.frontier).games
+        XCTAssertEqual(games.count, 6)
+        XCTAssertTrue(games.allSatisfy(\.isMeet))
+
+        let mxc = try XCTUnwrap(games.first { $0.sport == .mensCrossCountry })
+        XCTAssertEqual(mxc.meet, "MSU Bobcat Twilight")
+        XCTAssertEqual(mxc.title, "MSU Bobcat Twilight")
+        XCTAssertEqual(mxc.status, .finished)
+        XCTAssertEqual(mxc.entries.map(\.school.id), ["rocky", "mtech", "umw"])
+        XCTAssertEqual(mxc.entries.first?.result, "3rd of 11 Teams")
+        XCTAssertEqual(mxc.statsURL?.host, "competitivetiming.com")
+        XCTAssertFalse(mxc.allDay)
+        XCTAssertTrue(mxc.involves("umw"))
+
+        let wxc = try XCTUnwrap(games.first { $0.sport == .womensCrossCountry })
+        XCTAssertEqual(wxc.entries.first?.school.id, "mtech")
+        XCTAssertNil(try XCTUnwrap(wxc.entries.first { $0.school.id == "umw" }).result) // "7:20 p.m." is a time
+
+        let golf = try XCTUnwrap(games.first { $0.sport == .womensGolf })
+        XCTAssertEqual(golf.meet, "NDGA Fall Invite Round 1")
+        XCTAssertEqual(golf.status, .finished)
+        XCTAssertEqual(golf.entries.map(\.result), ["3rd of 5"])
+
+        let track = try XCTUnwrap(games.first { $0.sport == .mensIndoorTrack })
+        XCTAssertEqual(track.meet, "Mike Thorson Open")
+        XCTAssertEqual(track.status, .upcoming)
+        XCTAssertTrue(track.allDay)
+        XCTAssertEqual(track.entries.map(\.school.id), ["vcsu"])
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = Conferences.frontier.timeZone
+        XCTAssertEqual(cal.component(.day, from: track.date), 4)
+
+        // A regular-season meet never outranks a conference game at the same time.
+        let game = try XCTUnwrap(SampleData.allGames.first { $0.status == .upcoming && !$0.isMeet })
+        let before = game.date.addingTimeInterval(-3600)
+        var meetThen = track
+        meetThen.date = game.date
+        XCTAssertGreaterThan(try XCTUnwrap(Spotlight.score(game, now: before)),
+                             try XCTUnwrap(Spotlight.score(meetThen, now: before)))
+    }
+
+    func testCascadeBeachVolleyballStandings() throws {
+        let html = String(decoding: try fixture("standings-cascade-wbvball", "html"), as: UTF8.self)
+        let t = try XCTUnwrap(StandingsParser.parse(html: html, sport: .beachVolleyball, schools: CascadeSample.schools))
+        XCTAssertEqual(t.rows.count, 6)
+        XCTAssertEqual(t.rows.first?.school.id, "sou")
+        XCTAssertEqual(t.rows.first?.conferenceRecord, "14-1")
+        XCTAssertEqual(t.rows.first?.overallRecord, "24-3")
+        XCTAssertEqual(t.rows.first?.clinched, true)
+        XCTAssertFalse(try XCTUnwrap(t.rows.first { $0.school.id == "corban" }).clinched)
+        XCTAssertEqual(t.rows.first { $0.school.id == "simpson" }?.conferenceRecord, "0-15")
+        XCTAssertTrue(Conferences.cascade.standingsSports.contains(.beachVolleyball))
+        XCTAssertEqual(Conferences.cascade.affiliates["simpson"], [.beachVolleyball])
+    }
+
+    func testRSSGuessesNewSports() {
+        XCTAssertEqual(RSSParser.guessSport(from: "Raiders Win Clackamas Open Wrestling Title"), .wrestling)
+        XCTAssertEqual(RSSParser.guessSport(from: "Women's Wrestling Ranked No. 1"), .womensWrestling)
+        XCTAssertEqual(RSSParser.guessSport(from: "Corban Beach Volleyball Schedule Released"), .beachVolleyball)
+        XCTAssertEqual(RSSParser.guessSport(from: "Volleyball Falls in Five"), .volleyball)
+        XCTAssertEqual(RSSParser.guessSport(from: "Women's Cross Country Fourth at Regional"), .womensCrossCountry)
+        XCTAssertEqual(RSSParser.guessSport(from: "Cross Country Teams Head to Nationals"), .crossCountry)
     }
 }

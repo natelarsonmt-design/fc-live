@@ -66,7 +66,7 @@ final class AppModel: ObservableObject {
     }
 
     func games(for school: School) -> [Game] {
-        games.filter { $0.home.school.id == school.id || $0.away.school.id == school.id }
+        games.filter { $0.involves(school.id) }
             .sorted { $0.date < $1.date }
     }
 
@@ -92,7 +92,7 @@ final class AppModel: ObservableObject {
                 schools = mapped.schools
                 games = mapped.games
                 usingLiveData = true
-                await refreshStandings(for: Set(mapped.games.map(\.sport)))
+                await refreshStandings()
             }
         }
 
@@ -138,15 +138,28 @@ final class AppModel: ObservableObject {
         Doubleheader.pair(for: game, in: games)
     }
 
-    private func refreshStandings(for sports: Set<Sport>) async {
+    /// Every sport the conference keeps standings for (spring sports show
+    /// last season's final table), in-season sports first.
+    private func refreshStandings() async {
         let conference = self.conference
-        var tables: [StandingsTable] = []
-        for sport in Sport.allCases where sports.contains(sport) {
-            guard let html = try? await FCSportsAPI.fetchStandingsHTML(conference: conference, sport: sport),
-                  let table = StandingsParser.parse(html: html, sport: sport, schools: schools)
-            else { continue }
-            tables.append(table)
+        let schools = self.schools
+        let now = Date()
+        let order = conference.standingsSports.sorted {
+            $0.prominence * $0.seasonPhase(on: now).weight > $1.prominence * $1.seasonPhase(on: now).weight
         }
+        let fetched = await withTaskGroup(of: (Int, StandingsTable?).self) { group in
+            for (i, sport) in order.enumerated() {
+                group.addTask {
+                    guard let html = try? await FCSportsAPI.fetchStandingsHTML(conference: conference, sport: sport)
+                    else { return (i, nil) }
+                    return (i, StandingsParser.parse(html: html, sport: sport, schools: schools))
+                }
+            }
+            var out: [Int: StandingsTable] = [:]
+            for await (i, table) in group { if let table { out[i] = table } }
+            return out
+        }
+        let tables = fetched.keys.sorted().compactMap { fetched[$0] }
         guard !tables.isEmpty, conference == self.conference else { return }
         standings = tables
 
@@ -293,18 +306,42 @@ final class RSSParser: NSObject, XMLParserDelegate {
         )
     }
 
-    private static func guessSport(from headline: String) -> Sport? {
+    static func guessSport(from headline: String) -> Sport? {
         let h = headline.lowercased()
         if h.contains("football") { return .football }
         if h.contains("women's basketball") { return .womensBasketball }
         if h.contains("men's basketball") || h.contains("basketball") { return .mensBasketball }
+        if h.contains("beach volleyball") || h.contains("beach vb") { return .beachVolleyball }
         if h.contains("volleyball") { return .volleyball }
         if h.contains("soccer") { return h.contains("women") ? .womensSoccer : .mensSoccer }
         if h.contains("softball") { return .softball }
         if h.contains("baseball") { return .baseball }
+        if h.contains("wrestl") { return h.contains("women") ? .womensWrestling : .wrestling }
         if h.contains("golf") { return h.contains("women") ? .womensGolf : .mensGolf }
-        if h.contains("cross country") { return .crossCountry }
+        if h.contains("cross country") || " \(h) ".contains(" xc ") {
+            switch gender(h) {
+            case "w": return .womensCrossCountry
+            case "m": return .mensCrossCountry
+            default: return .crossCountry
+            }
+        }
+        if h.contains("indoor"), h.contains("track") {
+            switch gender(h) {
+            case "w": return .womensIndoorTrack
+            case "m": return .mensIndoorTrack
+            default: return .trackAndField
+            }
+        }
         if h.contains("track") { return .trackAndField }
+        return nil
+    }
+
+    /// "w" for a women's-only headline, "m" for men's-only, else nil.
+    private static func gender(_ h: String) -> String? {
+        let women = h.contains("women")
+        let men = h.replacingOccurrences(of: "women's", with: "").contains("men's")
+        if women && !men { return "w" }
+        if men && !women { return "m" }
         return nil
     }
 }

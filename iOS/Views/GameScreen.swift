@@ -36,11 +36,15 @@ struct GamePage: View {
                 if let doubleheader {
                     doubleheaderPicker(doubleheader)
                 }
-                scoreHeader
-                if game.isWatchable {
-                    AirPlayHint(text: "AirPlay this game to your TV and follow the stats here.")
+                if game.isMeet {
+                    meetHeader
+                } else {
+                    scoreHeader
+                    if game.isWatchable {
+                        AirPlayHint(text: "AirPlay this game to your TV and follow the stats here.")
+                    }
+                    stats
                 }
-                stats
                 info
             }
             .padding()
@@ -306,18 +310,59 @@ struct GamePage: View {
         }
     }
 
+    // MARK: meet
+
+    /// A meet page: the event, then each conference team's finish. Full
+    /// individual results live on the timing company's page (Game Info).
+    @ViewBuilder
+    private var meetHeader: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(game.postseason ?? game.sport.rawValue)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(FCTheme.textSecondary)
+            Text(game.meet ?? "")
+                .font(.title2.weight(.heavy))
+            Text(game.status == .finished
+                 ? "Final · " + game.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+                 : game.allDay ? game.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+                 : game.date.formatted(date: .complete, time: .shortened))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(FCTheme.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(FCTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+
+        Panel(game.status == .finished ? "Team Finishes" : "Conference Teams Entered") {
+            ForEach(game.entries, id: \.school.id) { entry in
+                HStack(spacing: 10) {
+                    SchoolBadge(school: entry.school, size: 30)
+                    Text(entry.school.name).font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text(entry.result ?? "—")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(entry.result == nil ? FCTheme.textSecondary : .white)
+                }
+            }
+        }
+    }
+
     // MARK: info
 
     private var info: some View {
         Panel("Game Info") {
-            infoRow("Date", game.date.formatted(date: .complete, time: .shortened))
+            infoRow("Date", game.allDay
+                    ? game.date.formatted(date: .complete, time: .omitted)
+                    : game.date.formatted(date: .complete, time: .shortened))
             if let venue = game.venue { infoRow("Venue", venue) }
             infoRow("Sport", game.sport.rawValue)
             if let postseason = game.postseason { infoRow("Event", postseason) }
-            infoRow("Type", game.isExhibition ? "Exhibition" : (game.isConference ? "Conference" : "Non-conference"))
+            if !game.isMeet {
+                infoRow("Type", game.isExhibition ? "Exhibition" : (game.isConference ? "Conference" : "Non-conference"))
+            }
             if let stats = game.liveStatsURL ?? game.statsURL {
                 Link(destination: stats) {
-                    Label("Full stats", systemImage: "chart.bar.doc.horizontal")
+                    Label(game.isMeet ? "Full results" : "Full stats", systemImage: "chart.bar.doc.horizontal")
                         .font(.subheadline.weight(.semibold))
                 }
             }

@@ -7,13 +7,24 @@ enum Sport: String, CaseIterable, Identifiable, Codable {
     case mensBasketball = "Men's Basketball"
     case womensBasketball = "Women's Basketball"
     case volleyball = "Volleyball"
+    case beachVolleyball = "Beach Volleyball"
     case mensSoccer = "Men's Soccer"
     case womensSoccer = "Women's Soccer"
     case baseball = "Baseball"
     case softball = "Softball"
+    case wrestling = "Wrestling"
+    case womensWrestling = "Women's Wrestling"
     case mensGolf = "Men's Golf"
     case womensGolf = "Women's Golf"
+    case mensCrossCountry = "Men's Cross Country"
+    case womensCrossCountry = "Women's Cross Country"
+    /// Cascade lists men's and women's cross country as one sport.
     case crossCountry = "Cross Country"
+    case mensIndoorTrack = "Men's Indoor Track"
+    case womensIndoorTrack = "Women's Indoor Track"
+    case mensOutdoorTrack = "Men's Outdoor Track"
+    case womensOutdoorTrack = "Women's Outdoor Track"
+    /// Cascade lists all of track & field as one sport.
     case trackAndField = "Track & Field"
 
     var id: String { rawValue }
@@ -23,13 +34,33 @@ enum Sport: String, CaseIterable, Identifiable, Codable {
         case .football: return "football.fill"
         case .mensBasketball, .womensBasketball: return "basketball.fill"
         case .volleyball: return "volleyball.fill"
+        case .beachVolleyball: return "beach.umbrella.fill"
         case .mensSoccer, .womensSoccer: return "soccerball"
         case .baseball: return "baseball.fill"
         case .softball: return "figure.softball"
+        case .wrestling, .womensWrestling: return "figure.wrestling"
         case .mensGolf, .womensGolf: return "figure.golf"
-        case .crossCountry: return "figure.run"
-        case .trackAndField: return "figure.track.and.field"
+        case .mensCrossCountry, .womensCrossCountry, .crossCountry: return "figure.run"
+        case .mensIndoorTrack, .womensIndoorTrack, .mensOutdoorTrack, .womensOutdoorTrack, .trackAndField:
+            return "figure.track.and.field"
         }
+    }
+
+    /// Scored as a field of teams at a meet (place of N), not head to head:
+    /// golf, cross country, track & field.
+    var isMeetSport: Bool {
+        switch self {
+        case .mensGolf, .womensGolf, .mensCrossCountry, .womensCrossCountry, .crossCountry,
+             .mensIndoorTrack, .womensIndoorTrack, .mensOutdoorTrack, .womensOutdoorTrack, .trackAndField:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// The sport for a SIDEARM shortname ("wrestling", "mcross", ...).
+    static func from(path: String?) -> Sport? {
+        allCases.first { $0.calendarPath == path }
     }
 
     /// SIDEARM sport path (standings.aspx?path=…) on every conference site
@@ -39,14 +70,23 @@ enum Sport: String, CaseIterable, Identifiable, Codable {
         case .mensBasketball: return "mbball"
         case .womensBasketball: return "wbball"
         case .volleyball: return "wvball"
+        case .beachVolleyball: return "wbvball"
         case .mensSoccer: return "msoc"
         case .womensSoccer: return "wsoc"
         case .baseball: return "baseball"
         case .softball: return "softball"
+        case .wrestling: return "wrestling"
+        case .womensWrestling: return "wwr"
         case .mensGolf: return "mgolf"
         case .womensGolf: return "wgolf"
-        case .crossCountry: return "mcross"
-        case .trackAndField: return "mtrack"
+        case .mensCrossCountry: return "mcross"
+        case .womensCrossCountry: return "wcross"
+        case .crossCountry: return "cross"
+        case .mensIndoorTrack: return "mitrack"
+        case .womensIndoorTrack: return "witrack"
+        case .mensOutdoorTrack: return "mtrack"
+        case .womensOutdoorTrack: return "wtrack"
+        case .trackAndField: return "track"
         }
     }
 }
@@ -91,6 +131,12 @@ struct GameTeamSide: Hashable, Codable {
     var rank: Int?        // national ranking, e.g. 5
 }
 
+/// One team's line at a meet: "3rd of 11 Teams", or nil before results.
+struct MeetEntry: Hashable, Codable {
+    var school: School
+    var result: String? = nil
+}
+
 struct Game: Identifiable, Hashable, Codable {
     let id: String
     var sport: Sport
@@ -107,12 +153,25 @@ struct Game: Identifiable, Hashable, Codable {
     var liveStatsURL: URL? = nil  // a SIDEARM Stats link from either team's feed row
     var postseason: String? = nil // "NAIA Football Championship Series"; nil = regular season
     var isExhibition: Bool = false
+    /// Meet name for golf, cross country, track and wrestling tournaments (a
+    /// field of teams, not a matchup); nil for head-to-head games.
+    var meet: String? = nil
+    /// Conference teams at the meet, best finish first.
+    var entries: [MeetEntry] = []
+    /// Listed by day, without a start time.
+    var allDay: Bool = false
 
     var hasLiveStats: Bool { liveStatsURL != nil }
     var isPostseason: Bool { postseason != nil }
+    var isMeet: Bool { meet != nil }
 
-    var title: String { "\(away.school.abbreviation) at \(home.school.abbreviation)" }
-    var longTitle: String { "\(away.school.name) at \(home.school.name)" }
+    var title: String { meet ?? "\(away.school.abbreviation) at \(home.school.abbreviation)" }
+    var longTitle: String { meet ?? "\(away.school.name) at \(home.school.name)" }
+
+    /// Plays in this game, or is entered in this meet.
+    func involves(_ schoolID: String) -> Bool {
+        home.school.id == schoolID || away.school.id == schoolID || entries.contains { $0.school.id == schoolID }
+    }
 
     var isWatchable: Bool { videoURL != nil || hlsURL != nil }
 }
@@ -194,6 +253,8 @@ extension Sport {
         case .volleyball: return 55
         case .mensSoccer, .womensSoccer: return 50
         case .baseball, .softball: return 45
+        case .wrestling: return 40
+        case .womensWrestling, .beachVolleyball: return 35
         default: return 30
         }
     }
@@ -218,6 +279,27 @@ extension Sport {
         case .baseball, .softball:
             return [((2, 1), (2, 28), .early), ((3, 1), (4, 20), .regular),
                     ((4, 21), (5, 10), .stretch), ((5, 11), (6, 10), .postseason)]
+        case .beachVolleyball:
+            return [((3, 1), (3, 15), .early), ((3, 16), (4, 15), .regular),
+                    ((4, 16), (4, 25), .stretch), ((4, 26), (5, 10), .postseason)]
+        case .wrestling, .womensWrestling:
+            return [((11, 1), (11, 30), .early), ((12, 1), (1, 31), .regular),
+                    ((2, 1), (2, 20), .stretch), ((2, 21), (3, 15), .postseason)]
+        case .mensCrossCountry, .womensCrossCountry, .crossCountry:
+            return [((8, 25), (9, 20), .early), ((9, 21), (10, 25), .regular),
+                    ((10, 26), (11, 5), .stretch), ((11, 6), (11, 22), .postseason)]
+        case .mensIndoorTrack, .womensIndoorTrack:
+            return [((12, 1), (12, 31), .early), ((1, 1), (2, 15), .regular),
+                    ((2, 16), (2, 25), .stretch), ((2, 26), (3, 10), .postseason)]
+        case .mensOutdoorTrack, .womensOutdoorTrack:
+            return [((3, 1), (3, 25), .early), ((3, 26), (4, 20), .regular),
+                    ((4, 21), (5, 10), .stretch), ((5, 11), (5, 31), .postseason)]
+        case .trackAndField:
+            return [((12, 1), (1, 31), .early), ((2, 1), (4, 20), .regular),
+                    ((4, 21), (5, 10), .stretch), ((5, 11), (5, 31), .postseason)]
+        case .mensGolf, .womensGolf:
+            return [((8, 25), (10, 31), .regular), ((3, 1), (4, 30), .regular),
+                    ((5, 1), (5, 25), .postseason)]
         default:
             return []
         }
@@ -274,11 +356,13 @@ enum Spotlight {
 
         if game.isPostseason { s += 300 }
         if game.isExhibition { s -= 40 }
+        // A regular-season meet has no matchup or video to lead Home with.
+        if game.isMeet && !game.isPostseason { s -= 45 }
         if game.isConference { s += 20 }
         for rank in [game.home.rank, game.away.rank].compactMap({ $0 }) where rank <= 25 {
             s += Double(26 - rank)                   // #1 adds 25, #25 adds 1
         }
-        if favorites.contains(game.home.school.id) || favorites.contains(game.away.school.id) {
+        if favorites.contains(where: game.involves) {
             s += 120
         }
         return s
