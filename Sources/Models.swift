@@ -99,6 +99,9 @@ struct Game: Identifiable, Hashable, Codable {
     var hlsURL: URL?           // direct HLS when available (plays natively)
     var statsURL: URL?         // PrestoSports/SIDEARM live stats
     var isConference: Bool = true
+    var liveStatsURL: URL? = nil  // a SIDEARM Stats link from either team's feed row
+
+    var hasLiveStats: Bool { liveStatsURL != nil }
 
     var title: String { "\(away.school.abbreviation) at \(home.school.abbreviation)" }
     var longTitle: String { "\(away.school.name) at \(home.school.name)" }

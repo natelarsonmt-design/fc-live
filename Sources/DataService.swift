@@ -62,10 +62,34 @@ final class AppModel: ObservableObject {
             games = map.apply(to: games)
         }
 
+        await refreshLiveScores()
+
         if let items = try? await newsFetch.value, !items.isEmpty {
             news = items
         }
         lastRefreshed = Date()
+    }
+
+    /// Real score + clock for in-progress games from SIDEARM Stats, so cards
+    /// and the hero show the live score instead of "In Progress".
+    func refreshLiveScores() async {
+        let candidates = games.filter { $0.status == .live && $0.hasLiveStats }
+        guard !candidates.isEmpty else { return }
+        let results = await withTaskGroup(of: (String, LiveGameStats?).self) { group in
+            for game in candidates {
+                group.addTask { (game.id, await SidearmLiveStats.fetch(for: game)) }
+            }
+            var out: [String: LiveGameStats] = [:]
+            for await (id, stats) in group { if let stats { out[id] = stats } }
+            return out
+        }
+        guard !results.isEmpty else { return }
+        games = games.map { game in results[game.id]?.apply(to: game) ?? game }
+    }
+
+    /// Latest copy of a game (live score overlays land here).
+    func current(_ game: Game) -> Game {
+        games.first { $0.id == game.id } ?? game
     }
 
     private func refreshStandings(for sports: Set<Sport>) async {

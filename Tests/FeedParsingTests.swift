@@ -187,6 +187,140 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertTrue(games[0].isWatchable)
     }
 
+    // MARK: Live stats (SIDEARM Stats game.json)
+
+    private func loadLive(_ name: String) throws -> LiveGameStats {
+        try XCTUnwrap(LiveStatsParser.parse(data: try fixture(name, "json")), "\(name) did not parse")
+    }
+
+    /// Rocky Mountain vs Georgetown (MBB, Nov 29 2026) — Rocky won 62-56.
+    private func rockyGame(home: School, away: School, day: String = "2026-11-29T19:30:00Z") -> Game {
+        Game(id: "fc-live", sport: .mensBasketball,
+             home: GameTeamSide(school: home, score: nil, record: nil, rank: nil),
+             away: GameTeamSide(school: away, score: nil, record: nil, rank: nil),
+             date: ISO8601DateFormatter().date(from: day)!, status: .live, period: "In Progress",
+             venue: nil, videoURL: nil, hlsURL: nil, statsURL: nil, isConference: false,
+             liveStatsURL: URL(string: "https://gobattlinbears.com/sidearmstats/mbball/summary"))
+    }
+
+    private let georgetown = School(id: "opp-georgetown", name: "Georgetown", nickname: "",
+                                    abbreviation: "GEO", colorHex: "FC681A", secondaryHex: "FFFFFF",
+                                    youtubeChannel: nil)
+
+    func testLiveStatsFinalGame() throws {
+        let live = try loadLive("sidearm-mbball-final")
+        XCTAssertTrue(live.hasStarted)
+        XCTAssertTrue(live.isComplete)
+        XCTAssertFalse(live.isLive)
+        XCTAssertEqual(live.statusText, "Final")
+        XCTAssertEqual(live.home.name, "Rocky Mountain College")   // "#14 " rank stripped
+        XCTAssertEqual(live.away.name, "Georgetown")
+        XCTAssertEqual(live.home.score, 62)
+        XCTAssertEqual(live.away.score, 56)
+        XCTAssertEqual(live.home.periodScores, ["33", "29"])
+        XCTAssertEqual(live.away.periodScores, ["22", "34"])
+        XCTAssertEqual(live.periodHeaders, ["1", "2"])
+    }
+
+    func testLiveStatsTeamLinesLeadersAndPlays() throws {
+        let live = try loadLive("sidearm-mbball-final")
+
+        let fg = try XCTUnwrap(live.statLines.first { $0.label == "Field Goals" })
+        XCTAssertEqual(fg.away, "21-48")
+        XCTAssertEqual(fg.home, "20-51")
+        let reb = try XCTUnwrap(live.statLines.first { $0.label == "Rebounds" })
+        XCTAssertEqual(reb.away, "35")
+        XCTAssertEqual(reb.home, "29")
+
+        let homePts = try XCTUnwrap(live.home.leaders.first)
+        XCTAssertEqual(homePts.category, "Points")
+        XCTAssertEqual(homePts.player, "Royce Robinson")
+        XCTAssertEqual(homePts.value, "18")
+        XCTAssertEqual(live.away.leaders.first?.player, "Rashid Kuta")
+
+        let latest = try XCTUnwrap(live.recentPlays.first)
+        XCTAssertTrue(latest.narrative.contains("Mekhi Jourdan"))
+        XCTAssertEqual(latest.time, "2nd Half 0:07")
+        XCTAssertEqual(latest.isHome, true)
+        XCTAssertEqual(live.recentPlays[2].score, "56-62")          // away-home
+    }
+
+    func testLiveStatsMatchingAndOrientation() throws {
+        let live = try loadLive("sidearm-mbball-final")
+
+        let sameWay = try XCTUnwrap(LiveStatsParser.stats(
+            live, matching: rockyGame(home: SampleData.rockyMountain, away: georgetown)))
+        XCTAssertEqual(sameWay.home.score, 62)
+
+        // Our schedule has the teams the other way round → stats are flipped to match.
+        let flipped = try XCTUnwrap(LiveStatsParser.stats(
+            live, matching: rockyGame(home: georgetown, away: SampleData.rockyMountain)))
+        XCTAssertEqual(flipped.home.score, 56)
+        XCTAssertEqual(flipped.away.score, 62)
+        XCTAssertEqual(flipped.recentPlays[2].score, "62-56")
+        XCTAssertEqual(flipped.recentPlays.first?.isHome, false)
+
+        // A different day's game must not pick up this (stale) file.
+        XCTAssertNil(LiveStatsParser.stats(
+            live, matching: rockyGame(home: SampleData.rockyMountain, away: georgetown,
+                                      day: "2026-12-05T02:00:00Z")))
+    }
+
+    func testLiveStatsApplyOverlaysScoreAndClock() throws {
+        let live = try loadLive("sidearm-mbball-final")
+        let game = rockyGame(home: SampleData.rockyMountain, away: georgetown)
+        let updated = live.apply(to: game)
+        XCTAssertEqual(updated.home.score, 62)
+        XCTAssertEqual(updated.away.score, 56)
+        XCTAssertEqual(updated.status, .finished)
+        XCTAssertEqual(updated.period, "Final")
+
+        var inProgress = live
+        inProgress.isComplete = false
+        inProgress.period = 2
+        inProgress.clockSeconds = 522
+        XCTAssertEqual(inProgress.statusText, "8:42 · 2nd Half")
+        XCTAssertEqual(inProgress.apply(to: game).status, .live)
+        inProgress.period = 4
+        XCTAssertEqual(inProgress.statusText, "8:42 · 2OT")
+    }
+
+    func testLiveStatsPregameLeavesGameAlone() throws {
+        let live = try loadLive("sidearm-football-pregame")
+        XCTAssertFalse(live.hasStarted)
+        XCTAssertEqual(live.statusText, "Pregame")
+        XCTAssertEqual(live.home.name, "Montana Tech")
+        XCTAssertEqual(live.away.name, "Marian")
+        let game = rockyGame(home: SampleData.montanaTech, away: georgetown)
+        XCTAssertEqual(live.apply(to: game), game)
+    }
+
+    func testSidearmLinksAndFolders() throws {
+        let link = try XCTUnwrap(URL(string: "https://www.umwbulldogs.com/sidearmstats/wbball/summary"))
+        XCTAssertTrue(SidearmLiveStats.isSidearmLink(link))
+        XCTAssertEqual(SidearmLiveStats.sportFolder(of: link), "wbball")
+        XCTAssertEqual(SidearmLiveStats.host(of: link), "umwbulldogs.com")
+        XCTAssertFalse(SidearmLiveStats.isSidearmLink(
+            URL(string: "https://naiastats.prestosports.com/sports/mbkb/2026-27/boxscores/x.xml")!))
+
+        let page = #"<script>window.livestats_foldername = "rockymountain";window.env_href = "x";</script>"#
+        XCTAssertEqual(SidearmLiveStats.folderName(inPage: page), "rockymountain")
+    }
+
+    func testFeedMappingCarriesSidearmLinks() throws {
+        let mapped = FeedMapper.mapCatalog(try loadFeed(), base: SampleData.schools, now: fixtureNow)
+        let linked = mapped.games.filter(\.hasLiveStats)
+        XCTAssertFalse(linked.isEmpty, "no SIDEARM live-stats links mapped")
+        for game in linked {
+            XCTAssertTrue(SidearmLiveStats.isSidearmLink(game.liveStatsURL!), game.longTitle)
+        }
+        // Montana Tech at Montana Western (MBB, Nov 27): Western's row links SIDEARM.
+        let western = try XCTUnwrap(mapped.games.first {
+            $0.sport == .mensBasketball && $0.home.school.id == "umw" && $0.away.school.id == "mtech"
+        })
+        XCTAssertEqual(western.liveStatsURL?.host, "umwbulldogs.com")
+    }
+
     // MARK: News RSS
 
     func testNewsRSSParses() throws {

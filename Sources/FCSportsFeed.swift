@@ -208,6 +208,24 @@ enum FeedMapper {
             (a.locationIndicator == "H" ? 0 : 1) < (b.locationIndicator == "H" ? 0 : 1)
         }
 
+        /// Same sport + date + unordered school pair; nil for non-conference rows.
+        func pairKey(_ row: FeedGame, _ sport: Sport, _ date: Date, _ presto: Int) -> String? {
+            guard let oppPresto = row.opponent?.id, oppPresto != 0 else { return nil }
+            return "\(sport.rawValue)|\(Int(date.timeIntervalSince1970))|\(min(presto, oppPresto))-\(max(presto, oppPresto))"
+        }
+
+        // Either school's copy may carry the SIDEARM live-stats link (the
+        // other often links PrestoSports), so collect them before dedup.
+        var sidearmLinks: [String: URL] = [:]
+        for row in feed {
+            guard let link = cleanURL(row.media?.stats?.url), SidearmLiveStats.isSidearmLink(link),
+                  let sport = sport(fromShortname: row.sport?.shortname),
+                  let date = date(of: row), let presto = row.school?.id,
+                  let key = pairKey(row, sport, date, presto)
+            else { continue }
+            if sidearmLinks[key] == nil { sidearmLinks[key] = link }
+        }
+
         for row in ordered {
             guard let sport = sport(fromShortname: row.sport?.shortname),
                   let date = date(of: row),
@@ -216,8 +234,8 @@ enum FeedMapper {
             else { continue }
 
             // Dedup conference pairs: same sport + date + unordered school pair.
-            if let oppPresto = row.opponent?.id, oppPresto != 0 {
-                let key = "\(sport.rawValue)|\(Int(date.timeIntervalSince1970))|\(min(presto, oppPresto))-\(max(presto, oppPresto))"
+            let key = pairKey(row, sport, date, presto)
+            if let key {
                 guard seen.insert(key).inserted else { continue }
             }
 
@@ -264,6 +282,8 @@ enum FeedMapper {
             let videoURL = cleanURL(row.media?.video?.url)
             let liveStats = cleanURL(row.media?.stats?.url)
             let boxscore = cleanURL(row.result?.boxscore?.url)
+            let sidearm = key.flatMap { sidearmLinks[$0] }
+                ?? liveStats.flatMap { SidearmLiveStats.isSidearmLink($0) ? $0 : nil }
 
             games.append(Game(
                 id: "fc-\(row.id)",
@@ -277,7 +297,8 @@ enum FeedMapper {
                 videoURL: videoURL,
                 hlsURL: nil,
                 statsURL: status == .finished ? (boxscore ?? liveStats) : liveStats,
-                isConference: row.isConference ?? false
+                isConference: row.isConference ?? false,
+                liveStatsURL: sidearm
             ))
         }
 
