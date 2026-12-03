@@ -67,13 +67,6 @@ public static class BrandArt {
             g.DrawPolygon(pen, pts);
     }
 
-    static void DrawPlay(Graphics g, float cx, float cy, float s) {
-        float w = s * 0.175f, h = s * 0.20f;
-        float x = cx - w / 2 + s * 0.022f, y = cy - h / 2 - s * 0.31f;
-        using (var b = new SolidBrush(Navy))
-            g.FillPolygon(b, new[] { new PointF(x, y), new PointF(x + w, y + h / 2), new PointF(x, y + h) });
-    }
-
     // ---- Rubber stamp: "LIVE" in a double-ruled box, tilted, running out of ink ----
     static Color Ink = ColorTranslator.FromHtml("#D42A3A");
 
@@ -112,7 +105,7 @@ public static class BrandArt {
                 using (var pen = new Pen(Ink, h * 0.035f)) g.DrawPath(pen, path);
             }
             using (var g = Prep(letters, cx, cy, angle))
-            using (var f = new Font("Segoe UI Black", h * 0.74f, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var f = new Font("Segoe UI Black", h * 0.80f, FontStyle.Regular, GraphicsUnit.Pixel))
             using (var b = new SolidBrush(Ink)) {
                 var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                 g.DrawString("LIVE", f, b, new RectangleF(-w / 2, -h / 2 + h * 0.03f, w, h), fmt);
@@ -177,7 +170,7 @@ public static class BrandArt {
                 float keep;
                 if (border) {
                     float gaps = Noise(su * 4.5f + 3, sv * 4.5f + 3, 31) * 0.65f + Noise(su * 12f, sv * 12f, 37) * 0.35f;
-                    float ink = 0.555f + (gaps - 0.5f) * 1.3f + (grain - 0.5f) * 0.4f;
+                    float ink = 0.50f + (gaps - 0.5f) * 1.3f + (grain - 0.5f) * 0.4f;
                     keep = SmoothStep(0.30f, 0.42f, ink);
                 } else {
                     float diag = ((u + w / 2) + (v + h / 2)) / (w + h);    // 0 top-left .. 1 bottom-right
@@ -194,10 +187,10 @@ public static class BrandArt {
         bmp.UnlockBits(data);
     }
 
-    /// The LIVE stamp as it sits on the home plate mark: sized and placed so
-    /// the whole box lands inside the plate, below the play button.
+    /// The LIVE stamp as it sits on the home plate mark: as big as it can be
+    /// while the whole tilted box still lands inside the plate.
     static void DrawStampOnPlate(Graphics g, int cw, int ch, float cx, float cy, float s) {
-        DrawStamp(g, cw, ch, cx, cy - s * 0.06f, s * 0.66f, -14f, Plate(cx, cy, s));
+        DrawStamp(g, cw, ch, cx, cy - s * 0.15f, s * 0.80f, -14f, Plate(cx, cy, s));
     }
 
     static void DrawLivePill(Graphics g, float x, float y, float height) {
@@ -241,14 +234,13 @@ public static class BrandArt {
         Graphics g; using (var bmp = Canvas(w, h, out g)) {
             float s = h * 0.62f, cx = w / 2f, cy = h * 0.47f;
             DrawPlate(g, cx, cy, s);
-            DrawStampOnPlate(g, w, h, cx, cy, s);
             g.Dispose(); bmp.Save(file, ImageFormat.Png);
         }
     }
     public static void IconFront(string file, int w, int h) {
         Graphics g; using (var bmp = Canvas(w, h, out g)) {
             float s = h * 0.62f;
-            DrawPlay(g, w / 2f, h * 0.47f, s);
+            DrawStampOnPlate(g, w, h, w / 2f, h * 0.47f, s);
             g.Dispose(); bmp.Save(file, ImageFormat.Png);
         }
     }
@@ -259,7 +251,6 @@ public static class BrandArt {
             float s = n * 0.86f, cx = n / 2f - n * 0.012f, cy = n / 2f - n * 0.02f;
             DrawPlate(g, cx, cy, s);
             DrawStampOnPlate(g, n, n, cx, cy, s);
-            DrawPlay(g, cx, cy, s);
             g.Dispose(); bmp.Save(file, ImageFormat.Png);
         }
     }
@@ -272,7 +263,6 @@ public static class BrandArt {
             float s = h * 0.46f, cx = w * 0.5f - h * 0.95f, cy = h * 0.48f;
             DrawPlate(g, cx, cy, s);
             DrawStampOnPlate(g, w, h, cx, cy, s);
-            DrawPlay(g, cx, cy, s);
             float tx = cx + s * 0.75f;
             using (var f = new Font("Segoe UI Black", h * 0.21f, FontStyle.Regular, GraphicsUnit.Pixel))
             using (var b = new SolidBrush(Color.White))
