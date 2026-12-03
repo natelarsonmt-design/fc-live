@@ -149,7 +149,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
         }.awaitAll().filterNotNull()
         if (tables.isEmpty()) return@coroutineScope
-        if (tables.isEmpty()) return
         // Carry national ranks from the standings onto scoreboard rows.
         val ranks = mutableMapOf<String, Int>()
         for (t in tables) for (r in t.rows) r.rank?.let { ranks["${t.sport}|${r.school.id}"] = it }
