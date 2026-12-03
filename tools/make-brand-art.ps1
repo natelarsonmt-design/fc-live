@@ -67,6 +67,14 @@ public static class BrandArt {
             g.DrawPolygon(pen, pts);
     }
 
+    /// Navy play button in the lower point of the plate, under the stamp.
+    static void DrawPlay(Graphics g, float cx, float cy, float s) {
+        float w = s * 0.20f, h = s * 0.23f;
+        float x = cx - w / 2 + s * 0.02f, y = cy - h / 2 + s * 0.19f;
+        using (var b = new SolidBrush(Navy))
+            g.FillPolygon(b, new[] { new PointF(x, y), new PointF(x + w, y + h / 2), new PointF(x, y + h) });
+    }
+
     // ---- Rubber stamp: "LIVE" in a double-ruled box, tilted, running out of ink ----
     static Color Ink = ColorTranslator.FromHtml("#D42A3A");
 
@@ -234,6 +242,7 @@ public static class BrandArt {
         Graphics g; using (var bmp = Canvas(w, h, out g)) {
             float s = h * 0.62f, cx = w / 2f, cy = h * 0.47f;
             DrawPlate(g, cx, cy, s);
+            DrawPlay(g, cx, cy, s);
             g.Dispose(); bmp.Save(file, ImageFormat.Png);
         }
     }
@@ -250,6 +259,7 @@ public static class BrandArt {
         Graphics g; using (var bmp = Canvas(n, n, out g)) {
             float s = n * 0.86f, cx = n / 2f - n * 0.012f, cy = n / 2f - n * 0.02f;
             DrawPlate(g, cx, cy, s);
+            DrawPlay(g, cx, cy, s);
             DrawStampOnPlate(g, n, n, cx, cy, s);
             g.Dispose(); bmp.Save(file, ImageFormat.Png);
         }
@@ -262,6 +272,7 @@ public static class BrandArt {
             Background(g, w, h);
             float s = h * 0.46f, cx = w * 0.5f - h * 0.95f, cy = h * 0.48f;
             DrawPlate(g, cx, cy, s);
+            DrawPlay(g, cx, cy, s);
             DrawStampOnPlate(g, w, h, cx, cy, s);
             float tx = cx + s * 0.75f;
             using (var f = new Font("Segoe UI Black", h * 0.21f, FontStyle.Regular, GraphicsUnit.Pixel))
