@@ -196,7 +196,10 @@ enum SampleData {
             StandingRow(school: collegeOfIdaho, division: "West", conferenceRecord: "6-0", overallRecord: "11-0", rank: 1, clinched: true),
             StandingRow(school: easternOregon, division: "West", conferenceRecord: "5-1", overallRecord: "9-3", rank: 17),
             StandingRow(school: carroll, division: "West", conferenceRecord: "4-2", overallRecord: "7-3", rank: 14),
-            StandingRow(school: montanaWestern, division: "West", conferenceRecord: "2-4", overallRecord: "4-6"),
+            StandingRow(school: southernOregon, division: "West", conferenceRecord: "3-3", overallRecord: "6-5"),
+            StandingRow(school: arizonaChristian, division: "West", conferenceRecord: "2-4", overallRecord: "4-7"),
+            StandingRow(school: montanaWestern, division: "West", conferenceRecord: "1-5", overallRecord: "3-7"),
+            StandingRow(school: simpson, division: "West", conferenceRecord: "0-6", overallRecord: "1-10"),
         ]
     )
 

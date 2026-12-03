@@ -474,4 +474,16 @@ final class FeedParsingTests: XCTestCase {
             XCTAssertTrue(table.rows.allSatisfy { !affiliates.contains($0.school.id) }, table.id)
         }
     }
+
+    /// Every football affiliate appears, and each division is a full
+    /// round robin (conference wins equal conference losses).
+    func testSampleFootballStandingsListEveryTeam() {
+        let table = SampleData.footballStandings
+        let ids = Set(table.rows.map(\.school.id))
+        XCTAssertTrue(SampleData.footballAffiliateIDs.isSubset(of: ids))
+        XCTAssertEqual(table.rows.filter { $0.division == "West" }.count, 7)
+        XCTAssertEqual(table.rows.filter { $0.division == "East" }.count, 7)
+        let west = table.rows.filter { $0.division == "West" }.map { $0.conferenceRecord.split(separator: "-").compactMap { Int($0) } }
+        XCTAssertEqual(west.map { $0[0] }.reduce(0, +), west.map { $0[1] }.reduce(0, +))
+    }
 }
