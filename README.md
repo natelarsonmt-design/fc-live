@@ -21,6 +21,9 @@ display name is Homestand Live and its bundle ID is `com.homestandlive.app`.
 `docs/` is the HomestandLIVE website (home, privacy policy, support), static
 HTML/CSS styled like the app, served by GitHub Pages from `main` / `docs`.
 Its privacy and support pages are the URLs App Store Connect asks for.
+`docs/preview.html` is an interactive Apple TV preview (preview.js renders the
+home screen with sample games; focus moves by remote, keyboard or a guided tour).
+Test locally with `node tools/serve-docs.js` (http://localhost:8080).
 Live at https://homestandlive.com (custom domain set by `docs/CNAME`; DNS at
 Porkbun, HTTPS enforced).
 
