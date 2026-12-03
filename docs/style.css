@@ -384,6 +384,7 @@ footer p { margin: 6px 0; max-width: 60em; }
   .hero { grid-template-columns: 1fr; padding: 40px 26px; min-height: 0; text-align: left; }
   .hero-mark { order: -1; justify-self: start; }
   .hero-mark img { width: 150px; }
+  .hero .chip { font-size: 12.5px; padding-left: 10px; padding-right: 10px; }
   .page-head { padding: 34px 24px 28px; }
   .panel { padding: 26px 22px; }
   .cards { grid-auto-columns: 78%; }
