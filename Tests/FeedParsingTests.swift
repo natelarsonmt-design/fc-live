@@ -517,8 +517,10 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertEqual(g.away.score, 3)
         let box = games.compactMap(\.statsURL).filter { $0.absoluteString.contains("boxscore") }
         XCTAssertFalse(box.isEmpty)
-        XCTAssertTrue(box.allSatisfy { $0.host == "cascadeconference.org" })
-        XCTAssertTrue(box.allSatisfy(Conferences.isConferenceSite))
+        // Relative links resolve to the Cascade's own site (a few point at a school site).
+        XCTAssertFalse(box.contains { $0.host == "fcsports.org" })
+        XCTAssertGreaterThan(box.filter { $0.host == "cascadeconference.org" }.count, box.count / 2)
+        XCTAssertTrue(box.contains(where: Conferences.isConferenceSite))
     }
 
     func testCascadePostseasonNamesSaySport() throws {

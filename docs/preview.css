@@ -45,6 +45,7 @@
   position: relative;
   aspect-ratio: 390 / 844;
   overflow: hidden;
+  overflow: clip;
   border-radius: calc(var(--pw) * 0.135);
   background: #0B1220;
 }
@@ -102,6 +103,7 @@
   width: 390px; height: 844px;
   transform-origin: 0 0;
   overflow: hidden;
+  overflow: clip; /* a focused control never scrolls the phone off its frame */
   background: #0B1220;
   color: #fff;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -448,19 +450,80 @@
 .splash .lk {
   display: flex; flex-direction: column; align-items: center; gap: 18px;
   opacity: 0; transform: scale(0.82);
-  transform-origin: 12% 34%;
+  transform-origin: 50% 42%;
   transition: opacity 0.35s, transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .splash .lrow { display: flex; align-items: center; gap: 14px; }
-.splash img { width: 70px; height: 70px; }
+.splash img { width: 150px; height: 150px; }
 .splash .wm { font-size: 32px; font-weight: 900; letter-spacing: -0.01em; }
 .splash .tag { font-size: 11px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); transition: opacity 0.3s; }
 .splash.shown .lk { opacity: 1; transform: none; }
 .splash.zoom { opacity: 0; }
-.splash.zoom .lk { opacity: 1; transform: scale(22); transition: transform 0.7s ease-in; }
+.splash.zoom .lk { opacity: 1; transform: scale(24); transition: transform 0.7s ease-in; }
 .splash.zoom .tag { opacity: 0; }
 .splash.gone { opacity: 0; pointer-events: none; }
 .splash.instant, .splash.instant .lk, .splash.instant .tag { transition: none; }
+
+/* Conference selector (iOS/Views/ConferencePicker.swift) */
+.picker {
+  position: absolute; inset: 0; z-index: 25;
+  padding: 54px 0 34px;
+  background: #0B1220;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.3s;
+}
+.picker.on { opacity: 1; pointer-events: auto; }
+.pk { height: 100%; display: flex; flex-direction: column; align-items: center; }
+.pkmark { width: 52px; height: 52px; margin-top: 14px; }
+.pk h2 { margin: 10px 0 0; font-size: 24px; font-weight: 900; }
+.pksub { margin: 2px 0 0; font-size: 14px; color: rgba(255, 255, 255, 0.65); }
+.pk h4 { align-self: stretch; margin: 22px 20px 8px; font-size: 12px; font-weight: 900; letter-spacing: 1.2px; color: var(--gold); }
+.favnone { align-self: stretch; margin: 0 20px; padding: 10px 0; font-size: 13px; color: rgba(255, 255, 255, 0.65); }
+.favrow { align-self: stretch; display: flex; gap: 10px; padding: 0 20px; overflow-x: auto; scrollbar-width: none; }
+.favchip { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); font-size: 15px; }
+.cbadge {
+  flex: none; display: grid; place-items: center;
+  border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+  color: #fff; font-weight: 900; line-height: 1;
+}
+.wheel { position: relative; align-self: stretch; height: 360px; margin: 18px 16px 0; }
+.wband {
+  position: absolute; left: 0; right: 0; top: 144px; height: 72px;
+  border-radius: 18px; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1.5px var(--gold);
+  pointer-events: none;
+}
+.wscroll {
+  position: relative; height: 100%;
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 144px 0;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+}
+.wscroll::-webkit-scrollbar { display: none; }
+.wrow {
+  height: 72px; display: flex; align-items: center; gap: 12px; padding: 0 6px 0 14px;
+  scroll-snap-align: center; cursor: pointer;
+}
+.wrow .wn { flex: 1; min-width: 0; text-align: left; }
+.wrow .wn b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wrow .wn small { display: block; font-size: 12px; color: rgba(255, 255, 255, 0.65); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wrow.more { justify-content: center; font-size: 15px; color: rgba(255, 255, 255, 0.6); }
+.wstar { width: 44px; height: 44px; display: grid; place-items: center; color: var(--gold); flex: none; }
+.wstar svg { width: 22px; height: 22px; }
+.gobtn {
+  align-self: stretch; margin: auto 20px 16px; height: 52px; border-radius: 999px;
+  display: grid; place-items: center;
+  background: var(--gold); color: #000; font-size: 17px; font-weight: 700;
+}
+.gobtn:disabled { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.5); }
+.confbtn { display: flex; align-items: center; gap: 1px; color: rgba(255, 255, 255, 0.65); }
+.confbtn svg { width: 14px; height: 14px; }
+.confline { font-size: 12px; font-weight: 900; letter-spacing: 1.2px; color: rgba(255, 255, 255, 0.65); }
+.vph { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: rgba(255, 255, 255, 0.9); }
+.vph .ic svg { width: 54px; height: 54px; }
+.vph small { font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
 
 .tapdot {
   position: absolute; z-index: 70;
