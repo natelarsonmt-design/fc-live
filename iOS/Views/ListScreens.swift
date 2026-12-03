@@ -162,7 +162,9 @@ struct StandingsScreen: View {
                     }
                 }
             }
-            Text("✻ clinched division · rankings are NAIA national polls")
+            Text(table.divisions.count > 1
+                 ? "✻ clinched division · rankings are NAIA national polls"
+                 : "✻ regular-season champion · rankings are NAIA national polls")
                 .font(.caption)
                 .foregroundStyle(FCTheme.textSecondary)
         }

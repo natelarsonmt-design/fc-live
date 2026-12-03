@@ -43,7 +43,7 @@
   // Full members play every sport; affiliates play Frontier football only.
   const FULL = ['bell', 'bsc', 'carroll', 'dakst', 'dsu', 'mayv', 'mtech', 'umw', 'msun', 'uprov', 'rocky', 'vcsu'];
   const AFFILIATES = ['acu', 'cofi', 'eou', 'simp', 'sou'];
-  const SPORT = { fb: 'Football', mbb: "Men's Basketball", wbb: "Women's Basketball" };
+  const SPORT = { fb: 'Football', mbb: "Men's Basketball", wbb: "Women's Basketball", vb: 'Volleyball' };
 
   // Football is in the NAIA playoffs, so it leads Home (as Spotlight ranks it in the app).
   const GAMES = {
@@ -98,9 +98,12 @@
       ['umw', 0, '1-3', '4-6'], ['msun', 0, '1-3', '3-5'], ['bsc', 0, '1-3', '3-6'], ['vcsu', 0, '0-4', '2-8']],
     wbb: [['uprov', 19, '4-0', '8-1'], ['carroll', 11, '4-1', '10-2'], ['mtech', 6, '3-2', '8-2'], ['dakst', 0, '2-2', '7-4'],
       ['bell', 0, '2-2', '6-4'], ['dsu', 0, '2-2', '5-6'], ['mayv', 0, '2-2', '5-5'], ['rocky', 0, '1-3', '5-3'],
-      ['bsc', 0, '1-3', '4-6'], ['vcsu', 0, '1-3', '3-7'], ['msun', 0, '1-3', '2-7'], ['umw', 0, '0-4', '4-6']]
+      ['bsc', 0, '1-3', '4-6'], ['vcsu', 0, '1-3', '3-7'], ['msun', 0, '1-3', '2-7'], ['umw', 0, '0-4', '4-6']],
+    vb: [['carroll', 0, '20-2', '26-6', true], ['uprov', 0, '18-4', '22-9'], ['dsu', 0, '16-6', '21-10'], ['bell', 0, '15-7', '20-11'],
+      ['dakst', 0, '13-9', '17-14'], ['mayv', 0, '12-10', '15-15'], ['rocky', 0, '10-12', '13-17'], ['mtech', 0, '9-13', '12-18'],
+      ['vcsu', 0, '7-15', '9-21'], ['bsc', 0, '5-17', '8-22'], ['umw', 0, '4-18', '6-24'], ['msun', 0, '3-19', '4-26']]
   };
-  const SEASON = { fb: '2026', mbb: '2026-27', wbb: '2026-27' };
+  const SEASON = { fb: '2026', mbb: '2026-27', wbb: '2026-27', vb: '2026' };
   const DISCLAIMER = 'HomestandLIVE is an independent app. It is not affiliated with, endorsed by, or sponsored by the NAIA, any athletic conference, or any member school.';
 
   // ---------- icons ----------
@@ -262,12 +265,12 @@
       divs.map((d) => (d ? '<h4 class="div">' + d + ' Division</h4>' : '') +
         '<div class="sthead"><span>CONF</span><span>OVERALL</span></div>' +
         rows.filter((r) => (r[5] || '') === d).map(row).join('')).join('') +
-      '<p class="stnote">' + (sp === 'fb' ? '✻ clinched division · ' : '') + 'rankings are NAIA national polls · sample standings</p>';
+      '<p class="stnote">' + (!rows.some((x) => x[4]) ? '' : divs.length > 1 ? '✻ clinched division · ' : '✻ regular-season champion · ') + 'rankings are NAIA national polls · sample standings</p>';
   }
 
   function standingsPage() {
     return navBar('', 'Standings', '') + '<div class="scroll"><h1 class="ltitle">Standings</h1>' +
-      chips('st', [['fb', 'Football'], ['mbb', "Men's Basketball"], ['wbb', "Women's Basketball"]], standSport) +
+      chips('st', [['fb', 'Football'], ['mbb', "Men's Basketball"], ['wbb', "Women's Basketball"], ['vb', 'Volleyball']], standSport) +
       '<div class="pad stbody">' + standingsTable(standSport) + '</div></div>';
   }
 

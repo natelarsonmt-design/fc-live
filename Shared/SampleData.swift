@@ -139,8 +139,8 @@ enum SampleData {
              venue: "Kelvin Sampson Court, Butte",
              videoURL: URL(string: "https://www.youtube.com/@MontanaTechAthletics/streams")),
         Game(id: "f5", sport: .volleyball,
-             home: GameTeamSide(school: carroll, score: 3, record: "18-6"),
-             away: GameTeamSide(school: providence, score: 1, record: "14-9"),
+             home: GameTeamSide(school: carroll, score: 3, record: "26-6"),
+             away: GameTeamSide(school: providence, score: 1, record: "22-9"),
              date: at(dayOffset: -4, hour: 19), status: .finished, period: "Final",
              venue: "PE Center, Helena",
              videoURL: URL(string: "https://www.youtube.com/@carrollathletics")),
@@ -236,7 +236,25 @@ enum SampleData {
         ]
     )
 
-    static let standings: [StandingsTable] = [footballStandings, mbbStandings, wbbStandings]
+    static let vbStandings = StandingsTable(
+        sport: .volleyball, season: "2026",
+        rows: [
+            StandingRow(school: carroll, division: "", conferenceRecord: "20-2", overallRecord: "26-6", clinched: true),
+            StandingRow(school: providence, division: "", conferenceRecord: "18-4", overallRecord: "22-9"),
+            StandingRow(school: dickinsonState, division: "", conferenceRecord: "16-6", overallRecord: "21-10"),
+            StandingRow(school: bellevue, division: "", conferenceRecord: "15-7", overallRecord: "20-11"),
+            StandingRow(school: dakotaState, division: "", conferenceRecord: "13-9", overallRecord: "17-14"),
+            StandingRow(school: mayvilleState, division: "", conferenceRecord: "12-10", overallRecord: "15-15"),
+            StandingRow(school: rockyMountain, division: "", conferenceRecord: "10-12", overallRecord: "13-17"),
+            StandingRow(school: montanaTech, division: "", conferenceRecord: "9-13", overallRecord: "12-18"),
+            StandingRow(school: valleyCity, division: "", conferenceRecord: "7-15", overallRecord: "9-21"),
+            StandingRow(school: bismarckState, division: "", conferenceRecord: "5-17", overallRecord: "8-22"),
+            StandingRow(school: montanaWestern, division: "", conferenceRecord: "4-18", overallRecord: "6-24"),
+            StandingRow(school: msuNorthern, division: "", conferenceRecord: "3-19", overallRecord: "4-26"),
+        ]
+    )
+
+    static let standings: [StandingsTable] = [footballStandings, mbbStandings, wbbStandings, vbStandings]
 
     // MARK: Live stats (demo box score for the featured game)
 
