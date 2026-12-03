@@ -68,8 +68,8 @@ public static class BrandArt {
     }
 
     static void DrawPlay(Graphics g, float cx, float cy, float s) {
-        float w = s * 0.21f, h = s * 0.24f;
-        float x = cx - w / 2 + s * 0.025f, y = cy - h / 2 - s * 0.285f;
+        float w = s * 0.175f, h = s * 0.20f;
+        float x = cx - w / 2 + s * 0.022f, y = cy - h / 2 - s * 0.31f;
         using (var b = new SolidBrush(Navy))
             g.FillPolygon(b, new[] { new PointF(x, y), new PointF(x + w, y + h / 2), new PointF(x, y + h) });
     }
@@ -95,46 +95,67 @@ public static class BrandArt {
     }
 
     /// Draws the stamp centered at (cx, cy), w wide, rotated by angle degrees.
+    /// The border and the lettering are inked separately: the border is
+    /// complete all the way around with small random gaps; the lettering
+    /// gets lighter toward the lower right, as if the pad was running dry.
     static void DrawStamp(Graphics target, int cw, int ch, float cx, float cy, float w, float angle, PointF[] paper) {
         float h = w * 0.36f;
-        using (var layer = new Bitmap(cw, ch, PixelFormat.Format32bppArgb)) {
-            using (var g = Graphics.FromImage(layer)) {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                g.TranslateTransform(cx, cy);
-                g.RotateTransform(angle);
+        int[] mask = PaperMask(cw, ch, paper);
+        using (var border = StampLayer(cw, ch, cx, cy, angle))
+        using (var letters = StampLayer(cw, ch, cx, cy, angle)) {
+            using (var g = Prep(border, cx, cy, angle)) {
                 var outer = new RectangleF(-w / 2, -h / 2, w, h);
                 using (var path = Rounded(outer, h * 0.10f))
                 using (var pen = new Pen(Ink, h * 0.09f) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
                 var inner = RectangleF.Inflate(outer, -h * 0.15f, -h * 0.15f);
                 using (var path = Rounded(inner, h * 0.05f))
-                using (var pen = new Pen(Ink, h * 0.03f)) g.DrawPath(pen, path);
-                using (var f = new Font("Segoe UI Black", h * 0.74f, FontStyle.Regular, GraphicsUnit.Pixel))
-                using (var b = new SolidBrush(Ink)) {
-                    var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                    g.DrawString("LIVE", f, b, new RectangleF(outer.X, outer.Y + h * 0.03f, outer.Width, outer.Height), fmt);
-                }
+                using (var pen = new Pen(Ink, h * 0.035f)) g.DrawPath(pen, path);
             }
-            // ink only lands on the plate: anti-aliased plate mask
-            int[] mask;
-            using (var m = new Bitmap(cw, ch, PixelFormat.Format32bppArgb)) {
-                using (var mg = Graphics.FromImage(m)) {
-                    mg.SmoothingMode = SmoothingMode.AntiAlias;
-                    using (var wb = new SolidBrush(Color.White)) mg.FillPolygon(wb, paper);
-                }
-                var md = m.LockBits(new Rectangle(0, 0, cw, ch), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-                mask = new int[md.Stride / 4 * ch];
-                Marshal.Copy(md.Scan0, mask, 0, mask.Length);
-                m.UnlockBits(md);
+            using (var g = Prep(letters, cx, cy, angle))
+            using (var f = new Font("Segoe UI Black", h * 0.74f, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var b = new SolidBrush(Ink)) {
+                var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                g.DrawString("LIVE", f, b, new RectangleF(-w / 2, -h / 2 + h * 0.03f, w, h), fmt);
             }
-            Distress(layer, cx, cy, w, h, angle, mask);
-            target.DrawImage(layer, 0, 0, cw, ch);
+            Distress(border, cx, cy, w, h, angle, mask, true);
+            Distress(letters, cx, cy, w, h, angle, mask, false);
+            target.DrawImage(border, 0, 0, cw, ch);
+            target.DrawImage(letters, 0, 0, cw, ch);
         }
     }
 
-    /// Knocks ink out of the stamp: blotches and grain everywhere, and the ink
-    /// runs out along the diagonal toward the lower-right corner.
-    static void Distress(Bitmap bmp, float cx, float cy, float w, float h, float angle, int[] mask) {
+    static Bitmap StampLayer(int cw, int ch, float cx, float cy, float angle) {
+        return new Bitmap(cw, ch, PixelFormat.Format32bppArgb);
+    }
+
+    static Graphics Prep(Bitmap bmp, float cx, float cy, float angle) {
+        var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        g.TranslateTransform(cx, cy);
+        g.RotateTransform(angle);
+        return g;
+    }
+
+    /// Anti-aliased plate silhouette: ink only lands on the plate.
+    static int[] PaperMask(int cw, int ch, PointF[] paper) {
+        using (var m = new Bitmap(cw, ch, PixelFormat.Format32bppArgb)) {
+            using (var mg = Graphics.FromImage(m)) {
+                mg.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var wb = new SolidBrush(Color.White)) mg.FillPolygon(wb, paper);
+            }
+            var md = m.LockBits(new Rectangle(0, 0, cw, ch), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            var mask = new int[md.Stride / 4 * ch];
+            Marshal.Copy(md.Scan0, mask, 0, mask.Length);
+            m.UnlockBits(md);
+            return mask;
+        }
+    }
+
+    /// Knocks ink out of a stamp layer.
+    ///  border: small, scattered gaps and grain; no region is lost entirely.
+    ///  letters: grain and blotches that thicken toward the lower right.
+    static void Distress(Bitmap bmp, float cx, float cy, float w, float h, float angle, int[] mask, bool border) {
         var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
         int stride = data.Stride / 4, n = stride * bmp.Height;
         var px = new int[n];
@@ -151,13 +172,20 @@ public static class BrandArt {
                 if (paperA == 0) { px[i] = 0; continue; }
                 float dx = x - cx, dy = y - cy;
                 float u = dx * cos + dy * sin, v = -dx * sin + dy * cos;   // stamp-local
-                float diag = ((u + w / 2) + (v + h / 2)) / (w + h);        // 0 top-left .. 1 bottom-right
-                float fade = 1f - SmoothStep(0.22f, 1.08f, diag);
                 float su = u / h, sv = v / h;
-                float blot = Noise(su * 2.4f + 9, sv * 2.4f + 9, 7) * 0.6f + Noise(su * 7f, sv * 7f, 11) * 0.4f;
                 float grain = Noise(su * 30f, sv * 30f, 23);
-                float ink = fade * 1.2f + (blot - 0.5f) * 0.85f + (grain - 0.5f) * 0.45f;
-                float keep = SmoothStep(0.28f, 0.50f, ink);
+                float keep;
+                if (border) {
+                    float gaps = Noise(su * 4.5f + 3, sv * 4.5f + 3, 31) * 0.65f + Noise(su * 12f, sv * 12f, 37) * 0.35f;
+                    float ink = 0.555f + (gaps - 0.5f) * 1.3f + (grain - 0.5f) * 0.4f;
+                    keep = SmoothStep(0.30f, 0.42f, ink);
+                } else {
+                    float diag = ((u + w / 2) + (v + h / 2)) / (w + h);    // 0 top-left .. 1 bottom-right
+                    float fade = 1f - 0.5f * SmoothStep(0.30f, 1.0f, diag);
+                    float blot = Noise(su * 2.4f + 9, sv * 2.4f + 9, 7) * 0.6f + Noise(su * 7f, sv * 7f, 11) * 0.4f;
+                    float ink = fade * 1.1f + (blot - 0.5f) * 0.8f + (grain - 0.5f) * 0.45f;
+                    keep = SmoothStep(0.28f, 0.50f, ink);
+                }
                 uint na = (uint)(a * keep * paperA / 255f);
                 px[i] = (int)((na << 24) | (p & 0x00FFFFFF));
             }
@@ -166,9 +194,10 @@ public static class BrandArt {
         bmp.UnlockBits(data);
     }
 
-    /// The LIVE stamp as it sits on the home plate mark.
+    /// The LIVE stamp as it sits on the home plate mark: sized and placed so
+    /// the whole box lands inside the plate, below the play button.
     static void DrawStampOnPlate(Graphics g, int cw, int ch, float cx, float cy, float s) {
-        DrawStamp(g, cw, ch, cx, cy + s * 0.03f, s * 0.84f, -14f, Plate(cx, cy, s));
+        DrawStamp(g, cw, ch, cx, cy - s * 0.06f, s * 0.66f, -14f, Plate(cx, cy, s));
     }
 
     static void DrawLivePill(Graphics g, float x, float y, float height) {
