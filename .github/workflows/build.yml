@@ -1,4 +1,4 @@
-name: Build FC Live (tvOS)
+﻿name: Build FC Live (tvOS)
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
