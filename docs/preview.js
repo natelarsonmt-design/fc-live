@@ -58,7 +58,27 @@
     twu: ['Tennessee Wesleyan', 'TWU', '#582C83', 'Bulldogs', 'Athens, Tenn.'],
     okwu: ['Oklahoma Wesleyan', 'OKWU', '#B3121B', 'Eagles', 'Bartlesville, Okla.']
   };
-  const SPORT = { fb: 'Football', mbb: "Men's Basketball", wbb: "Women's Basketball", vb: 'Volleyball', msoc: "Men's Soccer", wsoc: "Women's Soccer" };
+  // Every sport either conference lists (Sport in Shared/Models.swift).
+  const SPORT = {
+    fb: 'Football', mbb: "Men's Basketball", wbb: "Women's Basketball", vb: 'Volleyball', wbv: 'Beach Volleyball',
+    msoc: "Men's Soccer", wsoc: "Women's Soccer", base: 'Baseball', soft: 'Softball',
+    wr: 'Wrestling', wwr: "Women's Wrestling", mgolf: "Men's Golf", wgolf: "Women's Golf",
+    mxc: "Men's Cross Country", wxc: "Women's Cross Country", xc: 'Cross Country',
+    mit: "Men's Indoor Track", wit: "Women's Indoor Track", mot: "Men's Outdoor Track", wot: "Women's Outdoor Track", tf: 'Track & Field'
+  };
+  // Golf, cross country and track are meets: a field of teams, not a matchup.
+  const MEET_SPORTS = ['mgolf', 'wgolf', 'mxc', 'wxc', 'xc', 'mit', 'wit', 'mot', 'wot', 'tf'];
+  // When a sport has nothing on this week, say where it stands in its year.
+  const SEASON_NOTE = {
+    base: 'Baseball starts in February. Until then the app shows last spring’s final standings.',
+    soft: 'Softball starts in February. Until then the app shows last spring’s final standings.',
+    wbv: 'Beach volleyball starts in March.',
+    mot: 'Outdoor track starts in March.', wot: 'Outdoor track starts in March.', tf: 'Track & field opens its indoor season this month.',
+    mgolf: 'Golf’s spring season starts in March.', wgolf: 'Golf’s spring season starts in March.',
+    mxc: 'Cross country finished at NAIA nationals in November.', wxc: 'Cross country finished at NAIA nationals in November.',
+    xc: 'Cross country finished at NAIA nationals in November.',
+    fb: 'Football is in the NAIA playoffs.', msoc: 'The soccer season is over.', wsoc: 'The soccer season is over.'
+  };
 
   // The conference wheel (Shared/Conference.swift).
   const CONF = {
@@ -88,19 +108,22 @@
         r5: { sp: 'fb', a: 'eou', h: 'mtech', as: 0, hs: 28, st: 'final', per: 'Final', ar: '9-3', hr: '11-1', rka: 17, rkh: 4, pst: 'NAIA Second Round', when: 'Saturday, Nov 28 · 1:00 PM' },
         r6: { sp: 'fb', a: 'vcsu', h: 'cofi', as: 7, hs: 49, st: 'final', per: 'Final', ar: '8-3', hr: '11-0', rkh: 1, pst: 'NAIA Second Round', when: 'Saturday, Nov 28 · 12:00 PM' },
         r3: { sp: 'mbb', a: 'mayv', h: 'rocky', as: 80, hs: 77, st: 'final', per: 'Final', ar: '7-4', hr: '4-5', when: 'Saturday, Nov 28 · 7:00 PM' },
-        r4: { sp: 'wbb', a: 'vcsu', h: 'dsu', as: 64, hs: 70, st: 'final', per: 'Final', ar: '3-7', hr: '5-6', when: 'Saturday, Nov 28 · 5:00 PM' }
+        r4: { sp: 'wbb', a: 'vcsu', h: 'dsu', as: 64, hs: 70, st: 'final', per: 'Final', ar: '3-7', hr: '5-6', when: 'Saturday, Nov 28 · 5:00 PM' },
+        // Indoor track opens: one card per meet, every conference team entered
+        t1: { sp: 'wit', meet: 'Mike Thorson Open', ent: [['vcsu'], ['mayv'], ['dsu']], st: 'upcoming', where: 'Valley City, N.D.', when: 'Fri, Dec 4 · All day' },
+        t2: { sp: 'mit', meet: 'Mike Thorson Open', ent: [['vcsu'], ['mayv'], ['dsu']], st: 'upcoming', where: 'Valley City, N.D.', when: 'Fri, Dec 4 · All day' }
       },
       hero: 'f1',
       live: ['f1', 'g1', 'g2', 'g3', 'g4'],
       playoffsTitle: 'NAIA Football Playoffs',
       playoffs: ['f1', 'r5', 'r6'],
-      upcoming: ['u1', 'u2', 'u3', 'u4', 'u5', 'u6'],
+      upcoming: ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 't1', 't2'],
       replays: ['d1', 'r1', 'r2', 'r5', 'r6', 'r3', 'r4'],
       days: [
         ['Saturday, Nov 28', ['r5', 'r6', 'r3', 'r4']],
         ['Yesterday', ['r1', 'r2']],
         ['Today', ['f1', 'g1', 'g2', 'g3', 'g4', 'd1']],
-        ['Tomorrow', ['u1', 'u2']],
+        ['Tomorrow', ['t1', 't2', 'u1', 'u2']],
         ['Saturday, Dec 5', ['u3', 'u4', 'u5', 'u6']]
       ],
       stories: [
@@ -132,8 +155,9 @@
       full: ['bell', 'bsc', 'carroll', 'dakst', 'dsu', 'mayv', 'mtech', 'umw', 'msun', 'uprov', 'rocky', 'vcsu'],
       affiliates: ['acu', 'cofi', 'eou', 'simp', 'sou'],
       affiliateLabel: 'Football affiliates',
-      scoreSports: ['fb', 'mbb', 'wbb'],
-      standSports: ['fb', 'mbb', 'wbb', 'vb'],
+      // Every Frontier sport, in-season first (fcsports.org).
+      scoreSports: ['fb', 'mbb', 'wbb', 'wit', 'mit', 'vb', 'base', 'soft', 'mgolf', 'wgolf', 'mot', 'wot', 'mxc', 'wxc'],
+      standSports: ['fb', 'mbb', 'wbb', 'vb', 'base', 'soft'],
       heroLine: 'Home leads with the biggest game on right now: tonight’s NAIA football quarterfinal.'
     },
 
@@ -152,6 +176,9 @@
         b3: { sp: 'wbb', a: 'eou', h: 'lcsc', st: 'upcoming', ar: '4-4', hr: '5-3', when: 'Fri, Dec 4 · 5:30 PM' },
         b4: { sp: 'mbb', a: 'eou', h: 'lcsc', st: 'upcoming', ar: '6-1', hr: '5-3', when: 'Fri, Dec 4 · 7:30 PM' },
         b5: { sp: 'mbb', a: 'wpc', h: 'bush', st: 'upcoming', ar: '2-3', hr: '4-5', when: 'Sat, Dec 5 · 6:00 PM' },
+        w1: { sp: 'wr', a: 'corban', h: 'sou', st: 'upcoming', ar: '2-2', hr: '3-1', when: 'Sat, Dec 5 · 7:00 PM' },
+        w2: { sp: 'wwr', meet: 'Southern Oregon Open', ent: [['sou'], ['corban']], st: 'upcoming', where: 'Ashland, Ore.', when: 'Mon, Dec 7 · All day' },
+        w3: { sp: 'wr', meet: 'Clackamas Open', ent: [['sou', '2nd of 12 Teams'], ['corban', '5th of 12 Teams']], st: 'final', where: 'Oregon City, Ore.', when: 'Sunday, Nov 29 · All day' },
         p1: { sp: 'vb', a: 'ouaz', h: 'eou', as: 0, hs: 3, st: 'final', per: 'Final', np: 3, la: [18, 20, 15], lh: [25, 25, 25], ar: '22-11', hr: '34-2', pst: 'NAIA Volleyball Championships', where: 'Sioux City, Iowa', when: 'Wednesday, Dec 2 · 4:30 PM' },
         p2: { sp: 'vb', a: 'corban', h: 'lcsc', as: 1, hs: 3, st: 'final', per: 'Final', np: 4, la: [21, 25, 18, 22], lh: [25, 23, 25, 25], ar: '25-9', hr: '22-9', rka: 4, pst: 'NAIA Volleyball Championships', where: 'Sioux City, Iowa', when: 'Wednesday, Dec 2 · 1:00 PM' },
         d1: { sp: 'wbb', a: 'bush', h: 'corban', as: 51, hs: 68, st: 'final', per: 'Final', np: 4, la: [12, 14, 11, 14], lh: [17, 18, 15, 18], ar: '2-6', hr: '6-2', when: 'Tuesday, Dec 1 · 5:30 PM' },
@@ -163,21 +190,24 @@
       live: ['v1', 'v2'],
       playoffsTitle: 'NAIA Volleyball Championships',
       playoffs: ['v1', 'v2', 'x1', 'x2', 'x3', 'p1', 'p2'],
-      upcoming: ['x1', 'x2', 'x3', 's1', 'b1', 'b2', 'b3', 'b4', 'b5'],
+      upcoming: ['x1', 'x2', 'x3', 's1', 'b1', 'b2', 'b3', 'b4', 'b5', 'w1', 'w2'],
       replays: ['p1', 'p2', 'd2', 'd1', 's2', 's3'],
       days: [
+        ['Sunday, Nov 29', ['w3']],
         ['Monday, Nov 30', ['s2', 's3']],
         ['Tuesday, Dec 1', ['d1', 'd2']],
         ['Yesterday', ['p2', 'p1']],
         ['Today', ['v1', 'v2']],
         ['Tomorrow', ['s1', 'x1', 'x2', 'b1', 'b2', 'x3', 'b3', 'b4']],
-        ['Saturday, Dec 5', ['b5']]
+        ['Saturday, Dec 5', ['b5', 'w1']],
+        ['Monday, Dec 7', ['w2']]
       ],
       stories: [
         { sp: 'vb', d: 'Dec 2', h: 'Eastern Oregon sweeps Ottawa to open pool play at volleyball nationals' },
         { sp: 'vb', d: 'Dec 2', h: 'LC State takes down No. 4 Corban on the national stage' },
         { sp: 'mbb', d: 'Dec 1', h: 'Bushnell’s late three edges Corban in the conference opener' },
-        { sp: 'wsoc', d: 'Nov 30', h: 'College of Idaho women’s soccer advances at the NAIA Championships' }
+        { sp: 'wsoc', d: 'Nov 30', h: 'College of Idaho women’s soccer advances at the NAIA Championships' },
+        { sp: 'wr', d: 'Nov 29', h: 'Southern Oregon wrestling takes second at the Clackamas Open' }
       ],
       standings: {
         vb: [['cofi', 0, '18-2', '26-3', true], ['eou', 0, '18-2', '33-2', true], ['corban', 0, '16-4', '25-8'], ['sou', 0, '13-7', '24-10'],
@@ -196,15 +226,20 @@
         wsoc: [['cofi', 0, '10-2', '19-3', true], ['sou', 0, '8-2-2', '12-3-6'], ['rocky', 0, '8-4', '8-8-2'], ['eou', 0, '8-4', '13-6-1'],
           ['nu', 0, '8-4', '9-7'], ['carroll', 0, '6-2-4', '7-4-7'], ['corban', 0, '5-5-2', '7-9-3'], ['bush', 0, '5-6-1', '6-8-3'],
           ['wpc', 0, '4-5-3', '5-6-4'], ['uprov', 0, '4-8', '4-11'], ['oit', 0, '2-7-3', '5-9-3'], ['tesc', 0, '1-9-2', '1-10-3'],
-          ['wwu', 0, '0-11-1', '0-12-1']]
+          ['wwu', 0, '0-11-1', '0-12-1']],
+        // Last spring's final table (cascadeconference.org)
+        wbv: [['sou', 0, '14-1', '24-3', true], ['corban', 0, '13-2', '28-8'], ['cofi', 0, '7-8', '7-10'],
+          ['bush', 0, '7-8', '9-14'], ['nu', 0, '4-11', '4-11'], ['simp', 0, '0-15', '0-21']]
       },
-      season: { vb: '2026', mbb: '2026-27', wbb: '2026-27', msoc: '2026', wsoc: '2026' },
-      // Full members play every sport; Carroll, Providence and Rocky Mountain play Cascade soccer.
+      season: { vb: '2026', mbb: '2026-27', wbb: '2026-27', msoc: '2026', wsoc: '2026', wbv: '2026' },
+      // Full members play every sport; Carroll, Providence and Rocky Mountain play
+      // Cascade soccer, and Simpson plays Cascade beach volleyball.
       full: ['bush', 'cofi', 'corban', 'eou', 'tesc', 'lcsc', 'nu', 'oit', 'sou', 'wwu', 'wpc'],
-      affiliates: ['carroll', 'uprov', 'rocky'],
-      affiliateLabel: 'Soccer affiliates',
-      scoreSports: ['vb', 'mbb', 'wbb', 'wsoc', 'msoc'],
-      standSports: ['vb', 'mbb', 'wbb', 'msoc', 'wsoc'],
+      affiliates: ['carroll', 'uprov', 'rocky', 'simp'],
+      affiliateLabel: 'Soccer & beach volleyball affiliates',
+      // Every Cascade sport, in-season first (cascadeconference.org).
+      scoreSports: ['vb', 'mbb', 'wbb', 'wr', 'wwr', 'wsoc', 'msoc', 'tf', 'base', 'soft', 'wbv', 'mgolf', 'wgolf', 'xc'],
+      standSports: ['vb', 'mbb', 'wbb', 'msoc', 'wsoc', 'base', 'soft', 'wbv'],
       heroLine: 'In the Cascade, the NAIA volleyball nationals lead Home this week.'
     }
   };
@@ -228,6 +263,11 @@
     basketball: P('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6a9 9 0 0 1 0 12.8M18.4 5.6a9 9 0 0 0 0 12.8"/>'),
     volleyball: P('<circle cx="12" cy="12" r="9"/><path d="M12 3c-1 4 0 7.5 3 10M5.2 17.6c3.2-2.6 7-3.6 11-3M20.4 9.8c-3.8-1.2-7.5-.6-10.6 2"/>'),
     soccer: P('<circle cx="12" cy="12" r="9"/><path d="m12 7.5 4 2.9-1.5 4.7h-5L8 10.4z"/><path d="M12 3v4.5M16 10.4l4.3-1.4M14.5 15.1l2.6 3.9M9.5 15.1l-2.6 3.9M8 10.4 3.7 9"/>'),
+    baseball: P('<circle cx="12" cy="12" r="9"/><path d="M7.5 4.2c1.8 2 2.8 4.8 2.8 7.8s-1 5.8-2.8 7.8M16.5 4.2c-1.8 2-2.8 4.8-2.8 7.8s1 5.8 2.8 7.8"/>'),
+    wrestling: P('<circle cx="8" cy="5" r="2"/><circle cx="16.5" cy="7" r="2"/><path d="M8 7.5 6 13l3 2 1 6M8 7.5l6 2.5M14.5 9.5 13 14l-3 1M13 14l4 2.5 1 4.5M6 13l-3 2"/>'),
+    run: P('<circle cx="14" cy="4.5" r="2"/><path d="m6 21 3.5-5.5 3 2.5V23M9.5 15.5 11 9l-3.5 1.5L5 13M11 9l3.5 1 2 3.5 3 .5M14.5 10l-2 5"/>'),
+    golf: P('<path d="M9 21V3l8 3.5L9 10"/><path d="M5 21h10"/><circle cx="17" cy="18" r="1.6" fill="currentColor"/>'),
+    beach: P('<path d="M4 13a8 8 0 0 1 16 0z"/><path d="M12 5v0M12 13l3.5 8M3 21h18"/>'),
     airplay: P('<path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7z" fill="currentColor"/>'),
     chev: P('<path d="m15 5-7 7 7 7"/>', 2.6),
     chevd: P('<path d="m6 9 6 6 6-6"/>', 2.6),
@@ -249,7 +289,10 @@
   const abbr = (id) => S[id][1];
   const color = (id) => S[id][2];
   const isLive = (g) => g.st === 'live';
-  const sportIcon = (sp) => ({ fb: IC.football, vb: IC.volleyball, msoc: IC.soccer, wsoc: IC.soccer }[sp] || IC.basketball);
+  const sportIcon = (sp) => ({
+    fb: IC.football, vb: IC.volleyball, wbv: IC.beach, msoc: IC.soccer, wsoc: IC.soccer, base: IC.baseball, soft: IC.baseball,
+    wr: IC.wrestling, wwr: IC.wrestling, mgolf: IC.golf, wgolf: IC.golf
+  }[sp] || (MEET_SPORTS.includes(sp) ? IC.run : IC.basketball));
   const isSoccer = (sp) => sp === 'msoc' || sp === 'wsoc';
   const liveTag = '<span class="ltag"><i></i>LIVE</span>';
 
@@ -263,6 +306,7 @@
   function statusLine(g) {
     if (isLive(g)) return g.per;
     if (g.st === 'final') return 'Final';
+    if (g.meet) return g.when.split(' · ')[0];
     return g.when.split(',')[0] + ' ' + g.when.split(' · ')[1];
   }
 
@@ -277,17 +321,28 @@
       (g.st !== 'upcoming' ? '<span class="ts' + (lose ? ' lose' : '') + '">' + sc + '</span>' : '') + '</div>';
   }
 
+  /** A meet on a card or row: its name, then each conference team's finish
+   *  ("2nd of 12 Teams"), best first (MeetLines in iOS/Views/Components.swift). */
+  function meetLines(g, max, size) {
+    const more = g.ent.length - max;
+    return '<span class="mname">' + g.meet + '</span>' + g.ent.slice(0, max).map(([id, r]) =>
+      '<span class="tline">' + badge(id, size) + '<span class="tn">' + name(id) + '</span>' + (r ? '<span class="mres">' + r + '</span>' : '') + '</span>').join('') +
+      (more > 0 ? '<span class="mmore">+' + more + ' more</span>' : '');
+  }
+
+  const home = (g) => (g.meet ? g.ent[0][0] : g.h);
+
   function card(id) {
     const g = D.games[id];
-    return '<button class="gcard" data-act="game:' + id + '" style="background:linear-gradient(135deg,' + color(g.h) + '8c,rgba(255,255,255,.07))">' +
+    return '<button class="gcard" data-act="game:' + id + '" style="background:linear-gradient(135deg,' + color(home(g)) + '8c,rgba(255,255,255,.07))">' +
       '<span class="gctop"><span class="ic">' + sportIcon(g.sp) + '</span><span class="sp">' + (g.pst || SPORT[g.sp]) + '</span>' + (isLive(g) ? liveTag : '') + '</span>' +
-      teamLine(g, 'a') + teamLine(g, 'h') +
-      '<span class="gcfoot"><span class="' + (isLive(g) ? 'gd' : '') + '">' + statusLine(g) + '</span>' + (g.st !== 'upcoming' ? IC.tvplay : '') + '</span></button>';
+      (g.meet ? meetLines(g, 2, 28) : teamLine(g, 'a') + teamLine(g, 'h')) +
+      '<span class="gcfoot"><span class="' + (isLive(g) ? 'gd' : '') + '">' + statusLine(g) + '</span>' + (g.st !== 'upcoming' && !g.meet ? IC.tvplay : '') + '</span></button>';
   }
 
   function gameRow(id) {
     const g = D.games[id];
-    return '<button class="grow" data-act="game:' + id + '"><span class="teams">' + teamLine(g, 'a', 26) + teamLine(g, 'h', 26) + '</span>' +
+    return '<button class="grow" data-act="game:' + id + '"><span class="teams">' + (g.meet ? meetLines(g, 4, 26) : teamLine(g, 'a', 26) + teamLine(g, 'h', 26)) + '</span>' +
       '<span class="right">' + (isLive(g) ? liveTag : '') +
       '<span class="' + (isLive(g) ? 'gd' : 'dim') + '">' + (g.st === 'upcoming' ? g.when.split(' · ')[1] : statusLine(g)) + '</span>' +
       '<span class="sp">' + SPORT[g.sp] + '</span></span><span class="chev">' + IC.chev + '</span></button>';
@@ -309,7 +364,10 @@
   // ---------- favorites ----------
 
   const fav = new Set(['mtech']);
-  const isFav = (id) => fav.has(D.games[id].a) || fav.has(D.games[id].h);
+  const isFav = (id) => {
+    const g = D.games[id];
+    return g.meet ? g.ent.some(([s]) => fav.has(s)) : fav.has(g.a) || fav.has(g.h);
+  };
   const prioritized = (ids) => ids.filter(isFav).concat(ids.filter((k) => !isFav(k)));
 
   // ---------- Home ----------
@@ -350,6 +408,10 @@
       const shown = prioritized(ids.filter((k) => scoreFilter === 'all' || D.games[k].sp === scoreFilter));
       if (shown.length) h += sect(day, shown.map(gameRow).join(''), '', day === 'Today' ? ' data-day="today"' : '');
     }
+    if (!h) {
+      h = '<div class="pad"><p class="empty"><b>No ' + SPORT[scoreFilter] + ' this week.</b> ' +
+        (SEASON_NOTE[scoreFilter] || '') + ' In the app, every game and meet from the conference calendar shows up here.</p></div>';
+    }
     return h;
   }
 
@@ -368,6 +430,10 @@
 
   function standingsTable(sp) {
     const rows = D.standings[sp];
+    if (!rows) {
+      return '<p class="empty"><b>' + SPORT[sp] + '</b> ' + (SEASON_NOTE[sp] || '') +
+        ' The app loads this table live from the conference site.</p>';
+    }
     const divs = [...new Set(rows.map((r) => r[5] || ''))];
     const row = ([id, rank, conf, overall, clinched]) =>
       '<div class="strow">' + badge(id, 30) + (rank ? '<span class="rk">#' + rank + '</span>' : '') +
@@ -535,8 +601,23 @@
       '<span class="st ' + (isLive(g) ? 'gd' : 'dim') + '">' + (up ? g.when.split(' · ')[0] : g.per) + '</span></span>' + side('h') + '</span></div>';
   }
 
+  /** A meet page: the event, each conference team's finish, and a link to
+   *  the full results (MeetHeader in iOS/Views/GameScreen.swift). */
+  function meetPage(g) {
+    const done = g.st === 'final';
+    return navBar(backBtn(backLabel()), g.meet, '') +
+      '<div class="scroll"><div class="shead mhead"><span class="htag"><span>' + (g.pst || SPORT[g.sp]).toUpperCase() + '</span></span>' +
+      '<h2>' + g.meet + '</h2><span class="mwhen">' + (done ? 'Final · ' : '') + g.when.split(' · ')[0] + '</span></div>' +
+      '<div class="pnl"><h5>' + (done ? 'Team Finishes' : 'Conference Teams Entered') + '</h5>' +
+      g.ent.map(([id, r]) => '<div class="tline mrow">' + badge(id, 30) + '<span class="tn">' + name(id) + '</span><b class="' + (r ? '' : 'mnone') + '">' + (r || '—') + '</b></div>').join('') + '</div>' +
+      '<div class="pnl"><h5>Meet Info</h5><dl class="info"><dt>Sport</dt><dd>' + SPORT[g.sp] + '</dd><dt>When</dt><dd>' + g.when + '</dd>' +
+      '<dt>Where</dt><dd>' + g.where + '</dd><dt>Results</dt><dd>' + (done ? 'Full results open on the timing company’s site' : 'Posted after the meet') + '</dd></dl></div>' +
+      '<p class="nt">Sample meet for this preview.</p></div>';
+  }
+
   function gamePage(id) {
     const g = D.games[id];
+    if (g.meet) return meetPage(g);
     return navBar(backBtn(backLabel()), abbr(g.a) + ' at ' + abbr(g.h), apBtn()) +
       '<div class="scroll"><div class="video"></div>' + dhPicker(id) + scoreHeader(g) +
       '<div class="pad">' + hint() + '</div>' +
