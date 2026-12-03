@@ -275,9 +275,17 @@ public static class BrandArt {
             DrawPlay(g, cx, cy, s);
             DrawStampOnPlate(g, w, h, cx, cy, s);
             float tx = cx + s * 0.75f;
+            // Wordmark "HomestandLIVE": white Homestand, stamp-red LIVE.
             using (var f = new Font("Segoe UI Black", h * 0.21f, FontStyle.Regular, GraphicsUnit.Pixel))
             using (var b = new SolidBrush(Color.White))
-                g.DrawString("HOMESTAND", f, b, tx, cy - h * 0.25f);
+            using (var r = new SolidBrush(Ink))
+            using (var fmt = (StringFormat)StringFormat.GenericTypographic.Clone()) {
+                fmt.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
+                float ty = cy - h * 0.25f + h * 0.035f;
+                g.DrawString("Homestand", f, b, tx + h * 0.012f, ty, fmt);
+                float lead = g.MeasureString("Homestand", f, PointF.Empty, fmt).Width;
+                g.DrawString("LIVE", f, r, tx + h * 0.012f + lead, ty, fmt);
+            }
             using (var f2 = new Font("Segoe UI Semibold", h * 0.055f, FontStyle.Regular, GraphicsUnit.Pixel))
             using (var b2 = new SolidBrush(Color.FromArgb(190, Color.White)))
                 g.DrawString("SMALL-COLLEGE SPORTS, WHEREVER YOU WATCH", f2, b2, tx + h * 0.012f, cy + h * 0.02f);

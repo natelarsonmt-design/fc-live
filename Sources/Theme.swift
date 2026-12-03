@@ -7,7 +7,9 @@ import SwiftUI
 
 enum Brand {
     static let name = "Homestand Live"
-    static let wordmark = "HOMESTAND"
+    /// Wordmark reads "HomestandLIVE": white "Homestand", stamp-red "LIVE".
+    static let wordmarkLead = "Homestand"
+    static let wordmarkAccent = "LIVE"
     static let tagline = "Small-college sports, wherever you watch"
 
     /// Official school / conference logos stay off until licensed; schools
@@ -33,6 +35,8 @@ enum FCTheme {
     static let sky = Color(hex: "4FA3E3")
     /// Live red
     static let live = Color(hex: "E5484D")
+    /// Rubber-stamp red of the logo's LIVE (also the wordmark's LIVE)
+    static let stamp = Color(hex: "D42A3A")
     /// Card surfaces
     static let surface = Color.white.opacity(0.08)
     static let textSecondary = Color.white.opacity(0.65)
@@ -161,17 +165,18 @@ struct BrandMark: View {
     }
 }
 
-/// Mark + "HOMESTAND" wordmark (the stamp on the mark carries the LIVE).
+/// Mark + "HomestandLIVE" wordmark (white Homestand, stamp-red LIVE),
+/// matching the website.
 struct BrandLockup: View {
     var height: CGFloat = 60
 
     var body: some View {
         HStack(spacing: height * 0.22) {
             BrandMark(size: height * 1.1)
-            Text(Brand.wordmark)
+            (Text(Brand.wordmarkLead).foregroundStyle(.white)
+                + Text(Brand.wordmarkAccent).foregroundStyle(FCTheme.stamp))
                 .font(.system(size: height * 0.5, weight: .black))
-                .kerning(height * 0.03)
-                .foregroundStyle(.white)
+                .kerning(-height * 0.005)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
         }
