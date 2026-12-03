@@ -87,6 +87,18 @@ public static class BrandArt {
         }
     }
 
+    /// Saves with no alpha channel at all (tvOS requires opaque back layers
+    /// and top shelf images; anti-aliased edges would leave partial alpha).
+    static void SaveOpaque(Bitmap bmp, string file) {
+        using (var flat = new Bitmap(bmp.Width, bmp.Height, PixelFormat.Format24bppRgb))
+        using (var g = Graphics.FromImage(flat)) {
+            g.Clear(Navy);
+            g.DrawImage(bmp, 0, 0, bmp.Width, bmp.Height);
+            g.Dispose();
+            flat.Save(file, ImageFormat.Png);
+        }
+    }
+
     static GraphicsPath Rounded(RectangleF r, float rad) {
         var p = new GraphicsPath(); float d = rad * 2;
         p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
@@ -96,7 +108,7 @@ public static class BrandArt {
 
     // ---- App icon layers (400x240-shaped canvases at any scale) ----
     public static void IconBack(string file, int w, int h) {
-        Graphics g; using (var bmp = Canvas(w, h, out g)) { Background(g, w, h); g.Dispose(); bmp.Save(file, ImageFormat.Png); }
+        Graphics g; using (var bmp = Canvas(w, h, out g)) { g.Clear(Navy); Background(g, w, h); g.Dispose(); SaveOpaque(bmp, file); }
     }
     public static void IconMiddle(string file, int w, int h) {
         Graphics g; using (var bmp = Canvas(w, h, out g)) { DrawPlate(g, w / 2f, h * 0.47f, h * 0.62f); g.Dispose(); bmp.Save(file, ImageFormat.Png); }
@@ -113,6 +125,7 @@ public static class BrandArt {
     // ---- Top shelf banner ----
     public static void TopShelf(string file, int w, int h) {
         Graphics g; using (var bmp = Canvas(w, h, out g)) {
+            g.Clear(Navy);
             Background(g, w, h);
             float s = h * 0.46f, cx = w * 0.5f - h * 0.95f, cy = h * 0.48f;
             DrawPlate(g, cx, cy, s);
@@ -125,7 +138,7 @@ public static class BrandArt {
             using (var f2 = new Font("Segoe UI Semibold", h * 0.055f, FontStyle.Regular, GraphicsUnit.Pixel))
             using (var b2 = new SolidBrush(Color.FromArgb(190, Color.White)))
                 g.DrawString("SMALL-COLLEGE SPORTS ON YOUR TV", f2, b2, tx + h * 0.24f, cy + h * 0.035f);
-            g.Dispose(); bmp.Save(file, ImageFormat.Png);
+            g.Dispose(); SaveOpaque(bmp, file);
         }
     }
 }
