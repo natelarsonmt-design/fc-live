@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,8 +90,12 @@ fun HomestandTheme(content: @Composable () -> Unit) {
             surfaceContainer = Color(0xFF111A2B),
             error = HS.live,
         ),
-        content = content,
-    )
+    ) {
+        // Text and icons default to white everywhere, not only inside a
+        // Material Surface (the conference wheel has none, so its titles
+        // came out black).
+        CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
+    }
 }
 
 /** School monogram badge (stand-in for licensed logos, as on Apple). */

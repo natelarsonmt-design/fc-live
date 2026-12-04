@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -84,6 +85,8 @@ private fun MainTabs(model: AppModel, switchConference: () -> Unit) {
 
     Scaffold(
         containerColor = HS.background,
+        // Each screen's top bar already makes room for the status bar.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             NavigationBar(containerColor = Color(0xFF0E1728)) {
                 for (tab in Tab.entries) {
