@@ -35,14 +35,16 @@ class WatchOnPhoneTest {
     }
 
     @Test fun watchShowsThePicture() {
+        // A sleeping screen shows nothing to find or photograph.
+        device.wakeUp()
+        device.executeShellCommand("wm dismiss-keyguard")
         val ctx = instrumentation.targetContext
         val launch = requireNotNull(ctx.packageManager.getLaunchIntentForPackage(pkg))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         ctx.startActivity(launch)
         device.wait(Until.hasObject(By.pkg(pkg).depth(0)), 15_000)
 
-        // First launch asks for a conference (after the splash).
-        device.wait(Until.findObject(By.text("Go to Frontier")), 30_000)?.click()
+        pickFrontier()
         tap("Scores")
         tap("Men's Basketball")
         shot("1-scores")
@@ -68,6 +70,24 @@ class WatchOnPhoneTest {
             if (i < 3) Thread.sleep(10_000)
         }
         assertTrue("Video box stayed dark (best ${(best * 100).toInt()}% lit)", best > 0.15f)
+    }
+
+    /** The launch picker (after the splash) can rest on any conference:
+     *  tap Frontier (a favorite chip, or turn the wheel to it), then go. */
+    private fun pickFrontier() {
+        assertNotNull("Conference picker never showed",
+            device.wait(Until.findObject(By.textStartsWith("Go to ")), 30_000))
+        val w = device.displayWidth
+        val h = device.displayHeight
+        repeat(25) {
+            device.findObject(By.text("Go to Frontier"))?.let { it.click(); device.waitForIdle(3_000); return }
+            if (device.hasObject(By.text("Scores"))) return
+            val frontier = device.findObject(By.text("Frontier Conference")) ?: device.findObject(By.text("Frontier"))
+            if (frontier != null) frontier.click()
+            else device.swipe(w / 2, (h * 0.75).toInt(), w / 2, (h * 0.6).toInt(), 30)
+            Thread.sleep(1_200)
+        }
+        throw AssertionError("Couldn't pick the Frontier")
     }
 
     private fun tap(text: String) {
