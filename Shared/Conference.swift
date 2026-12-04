@@ -89,3 +89,26 @@ enum Conferences {
         return all.contains { host.hasSuffix($0.host) }
     }
 }
+
+/// What this build of the app offers. Keep in step with Android's Edition
+/// (model/Conference.kt).
+///
+/// Store version 1 is the Frontier Conference only. The all-NAIA version
+/// lists every conference here; the conference wheel comes back by itself
+/// once there is more than one.
+enum Edition {
+    static let conferences: [Conference] = [Conferences.frontier]
+
+    /// Bundled sample games fill the screens until live data arrives (handy
+    /// for demos). Off for store builds, so nobody ever sees made-up results
+    /// for real schools; the screens say "Loading…" or "Couldn't connect".
+    static let sampleGames = false
+
+    /// More than one conference: launch shows the wheel, Home can switch.
+    static var picksConference: Bool { conferences.count > 1 }
+
+    /// The saved conference if this build still offers it, else the first.
+    static func conference(_ id: String?) -> Conference {
+        conferences.first { $0.id == id } ?? conferences[0]
+    }
+}

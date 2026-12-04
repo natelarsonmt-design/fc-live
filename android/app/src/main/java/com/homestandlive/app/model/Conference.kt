@@ -85,3 +85,24 @@ object Conferences {
 
     fun byId(id: String?) = all.firstOrNull { it.id == id }
 }
+
+/** What this build of the app offers. Keep in step with Swift's Edition
+ *  (Shared/Conference.swift).
+ *
+ *  Store version 1 is the Frontier Conference only. The all-NAIA version
+ *  lists every conference here; the conference wheel comes back by itself
+ *  once there is more than one. */
+object Edition {
+    val conferences: List<Conference> = listOf(Conferences.frontier)
+
+    /** Bundled sample games fill the screens until live data arrives (handy
+     *  for demos). Off for store builds, so nobody ever sees made-up results
+     *  for real schools; the screens say "Loading…" or "Couldn't connect". */
+    const val SAMPLE_GAMES = false
+
+    /** More than one conference: launch shows the wheel, Home can switch. */
+    val picksConference: Boolean get() = conferences.size > 1
+
+    /** The saved conference if this build still offers it, else the first. */
+    fun conference(id: String?): Conference = conferences.firstOrNull { it.id == id } ?: conferences.first()
+}

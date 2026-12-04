@@ -10,6 +10,10 @@ struct HomeScreen: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
+                if model.games.isEmpty {
+                    LoadStatus(empty: "No games scheduled right now.")
+                        .padding(.horizontal)
+                }
                 if let hero = model.featured(favorites: favorites.schoolIDs) {
                     NavigationLink(value: hero) {
                         HeroCard(game: model.current(hero))
@@ -24,6 +28,7 @@ struct HomeScreen: View {
                         .kerning(1.2)
                         .foregroundStyle(FCTheme.textSecondary)
                 }
+                .disabled(!Edition.picksConference)
                 .padding(.horizontal)
 
                 AirPlayHint().padding(.horizontal)
@@ -43,15 +48,20 @@ struct HomeScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button(action: switchConference) {
-                    HStack(spacing: 2) {
-                        ConferenceBadge(conference: model.conference, size: 30)
-                        Image(systemName: "chevron.down")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(FCTheme.textSecondary)
+                if Edition.picksConference {
+                    Button(action: switchConference) {
+                        HStack(spacing: 2) {
+                            ConferenceBadge(conference: model.conference, size: 30)
+                            Image(systemName: "chevron.down")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(FCTheme.textSecondary)
+                        }
                     }
+                    .accessibilityLabel("Switch conference, now \(model.conference.shortName)")
+                } else {
+                    ConferenceBadge(conference: model.conference, size: 30)
+                        .accessibilityLabel(model.conference.name)
                 }
-                .accessibilityLabel("Switch conference, now \(model.conference.shortName)")
             }
             ToolbarItem(placement: .principal) { BrandLockup(height: 28) }
             ToolbarItem(placement: .topBarTrailing) {

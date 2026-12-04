@@ -28,6 +28,11 @@ struct ScoresScreen: View {
     var body: some View {
         ScrollViewReader { proxy in
             List {
+                if days.isEmpty {
+                    LoadStatus(empty: "No games scheduled right now.")
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                }
                 ForEach(days) { day in
                     Section {
                         ForEach(day.games) { game in
@@ -85,6 +90,10 @@ struct StandingsScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if model.standings.isEmpty {
+                    LoadStatus(empty: "Standings aren't posted yet.")
+                        .padding(.horizontal)
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Array(model.standings.enumerated()), id: \.offset) { index, table in
@@ -111,6 +120,7 @@ struct StandingsScreen: View {
             .padding(.vertical)
         }
         .homestandCanvas()
+        .refreshable { await model.refresh() }
         .navigationTitle("Standings")
     }
 
@@ -177,8 +187,15 @@ struct NewsScreen: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        List(model.news) { item in
-            NavigationLink(value: item) { StoryRow(item: item) }
+        List {
+            if model.news.isEmpty {
+                LoadStatus(empty: "No stories right now.")
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            ForEach(model.news) { item in
+                NavigationLink(value: item) { StoryRow(item: item) }
+            }
         }
         .listStyle(.plain)
         .homestandCanvas()
@@ -271,7 +288,8 @@ struct TeamsScreen: View {
                 }
             }
             Section("About") {
-                LabeledContent("Data", value: model.usingLiveData ? "Live from \(model.conference.host)" : "Sample games")
+                LabeledContent("Data", value: model.usingLiveData ? "Live from \(model.conference.host)"
+                               : Edition.sampleGames ? "Sample games" : "Not loaded yet")
                 if let refreshed = model.lastRefreshed {
                     LabeledContent("Updated", value: refreshed.formatted(date: .omitted, time: .shortened))
                 }

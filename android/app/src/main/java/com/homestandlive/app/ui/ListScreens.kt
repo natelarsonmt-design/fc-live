@@ -57,6 +57,7 @@ import com.homestandlive.app.data.FavoritesStore
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
 import com.homestandlive.app.model.NewsItem
+import com.homestandlive.app.model.Edition
 import com.homestandlive.app.model.School
 import com.homestandlive.app.model.Sport
 import com.homestandlive.app.model.Spotlight
@@ -131,6 +132,9 @@ fun ScoresScreen(state: AppState, favorites: Set<String>, onRefresh: () -> Unit,
                 contentPadding = PaddingValues(16.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                if (days.isEmpty()) {
+                    item(key = "status") { LoadStatus(state, "No games scheduled right now.", onRefresh) }
+                }
                 for ((day, games) in days) {
                     item(key = "day-$day") {
                         Text(
@@ -158,10 +162,13 @@ private fun dayTitle(day: LocalDate, today: LocalDate): String = when (day) {
 // MARK: - Standings
 
 @Composable
-fun StandingsScreen(state: AppState, favorites: Set<String>) {
+fun StandingsScreen(state: AppState, favorites: Set<String>, onRefresh: () -> Unit) {
     var selection by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         ScreenBar("Standings")
+        if (state.standings.isEmpty()) {
+            LoadStatus(state, "Standings aren't posted yet.", onRefresh, Modifier.padding(16.dp))
+        }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -238,6 +245,9 @@ fun NewsScreen(state: AppState, onRefresh: () -> Unit, openStory: (NewsItem) -> 
         ScreenBar("News")
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
             LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), modifier = Modifier.fillMaxSize()) {
+                if (state.news.isEmpty()) {
+                    item(key = "status") { LoadStatus(state, "No stories right now.", onRefresh) }
+                }
                 items(state.news) { item ->
                     StoryRow(item, Modifier.clickable { openStory(item) }.padding(vertical = 4.dp))
                 }
@@ -309,7 +319,14 @@ fun TeamsScreen(state: AppState, favorites: Set<String>, toggle: (School) -> Uni
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HS.surface).padding(14.dp),
                 ) {
-                    InfoLine("Data", if (state.usingLiveData) "Live from ${conference.host}" else "Sample games")
+                    InfoLine(
+                        "Data",
+                        when {
+                            state.usingLiveData -> "Live from ${conference.host}"
+                            Edition.SAMPLE_GAMES -> "Sample games"
+                            else -> "Not loaded yet"
+                        },
+                    )
                     state.lastRefreshed?.let { InfoLine("Updated", it.timeText()) }
                     Text("Support", color = HS.gold, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { openExternal(ctx, "https://homestandlive.com/support.html") })

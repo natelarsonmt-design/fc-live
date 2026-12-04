@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.homestandlive.app.model.Conference
 import com.homestandlive.app.model.Conferences
+import com.homestandlive.app.model.Edition
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -69,7 +70,7 @@ fun ConferencePicker(
     onToggleFavorite: (Conference) -> Unit,
     onPick: (Conference) -> Unit,
 ) {
-    val conferences = Conferences.all
+    val conferences = Edition.conferences
     val count = conferences.size + 1          // + "more coming" row
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()

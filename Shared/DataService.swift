@@ -18,30 +18,39 @@ final class AppModel: ObservableObject {
 
     init(conference: Conference? = nil) {
         let c = conference
-            ?? Conferences.byID(UserDefaults.standard.string(forKey: Self.lastConferenceKey))
-            ?? Conferences.frontier
+            ?? Edition.conference(UserDefaults.standard.string(forKey: Self.lastConferenceKey))
         let set = SampleData.set(for: c)
+        let samples = Edition.sampleGames
         self.conference = c
-        games = set.games
-        news = set.news
-        standings = set.standings
+        games = samples ? set.games : []
+        news = samples ? set.news : []
+        standings = samples ? set.standings : []
+        // Member schools (names, colors) are real, and the feed mapper
+        // builds on them, so they load either way.
         schools = set.schools
     }
 
-    /// Switch conferences: sample data at once, then that conference's live
-    /// feeds (callers start a refresh).
+    /// Switch conferences, then that conference's live feeds (callers start
+    /// a refresh). Sample games show meanwhile only if the edition allows.
     func select(_ c: Conference) {
         UserDefaults.standard.set(c.id, forKey: Self.lastConferenceKey)
         guard c.id != conference.id else { return }
         let set = SampleData.set(for: c)
+        let samples = Edition.sampleGames
         conference = c
-        games = set.games
-        news = set.news
-        standings = set.standings
+        games = samples ? set.games : []
+        news = samples ? set.news : []
+        standings = samples ? set.standings : []
         schools = set.schools
         usingLiveData = false
         lastRefreshed = nil
     }
+
+    /// Nothing to show yet: the first load from the conference is running.
+    var isLoading: Bool { games.isEmpty && !usingLiveData && lastRefreshed == nil }
+
+    /// A load finished without reaching the conference's site.
+    var loadFailed: Bool { games.isEmpty && !usingLiveData && lastRefreshed != nil }
 
     var liveGames: [Game] { games.filter { $0.status == .live } }
     var upcoming: [Game] {
@@ -88,7 +97,9 @@ final class AppModel: ObservableObject {
         if let feed = try? await FCSportsAPI.fetchCalendar(conference: conference) {
             let mapped = FeedMapper.mapCatalog(feed, base: schools, conference: conference)
             guard conference == self.conference else { return }  // switched meanwhile
-            if !mapped.games.isEmpty {
+            // An empty schedule is real news (off-season) unless sample
+            // games are standing in, which it shouldn't wipe out.
+            if !mapped.games.isEmpty || !Edition.sampleGames {
                 schools = mapped.schools
                 games = mapped.games
                 usingLiveData = true

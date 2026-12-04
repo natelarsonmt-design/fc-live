@@ -62,7 +62,7 @@ struct ConferencePicker: View {
                 .kerning(1.2)
                 .foregroundStyle(FCTheme.gold)
                 .padding(.horizontal, 20)
-            let favs = Conferences.all.filter { favorites.contains($0.id) }
+            let favs = Edition.conferences.filter { favorites.contains($0.id) }
             if favs.isEmpty {
                 Text("Tap ☆ on a conference to keep it here.")
                     .font(.footnote)
@@ -104,7 +104,7 @@ struct ConferencePicker: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 0) {
-                    ForEach(Conferences.all) { c in
+                    ForEach(Edition.conferences) { c in
                         wheelRow(id: c.id) { conferenceRow(c) }
                     }
                     wheelRow(id: Self.moreID) {

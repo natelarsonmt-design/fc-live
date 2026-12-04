@@ -36,6 +36,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.homestandlive.app.data.AppModel
+import com.homestandlive.app.model.Edition
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.NewsItem
 
@@ -52,7 +53,8 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 @Composable
 fun HomestandApp(model: AppModel) {
     var showSplash by rememberSaveable { mutableStateOf(true) }
-    var picking by rememberSaveable { mutableStateOf(true) }
+    // The conference wheel shows at launch only when there is a choice.
+    var picking by rememberSaveable { mutableStateOf(Edition.picksConference) }
     var picked by rememberSaveable { mutableStateOf(false) }
     val state by model.state.collectAsStateWithLifecycle()
     val conferenceFavorites by model.conferenceFavorites.ids.collectAsStateWithLifecycle()
@@ -108,9 +110,11 @@ private fun MainTabs(model: AppModel, switchConference: () -> Unit) {
         },
     ) { padding ->
         NavHost(nav, startDestination = Tab.HOME.route, modifier = Modifier.padding(padding)) {
-            composable(Tab.HOME.route) { HomeScreen(state, favorites, model::refreshNow, openGame, openStory, switchConference) }
+            composable(Tab.HOME.route) {
+                HomeScreen(state, favorites, model::refreshNow, openGame, openStory, switchConference.takeIf { Edition.picksConference })
+            }
             composable(Tab.SCORES.route) { ScoresScreen(state, favorites, model::refreshNow, openGame) }
-            composable(Tab.STANDINGS.route) { StandingsScreen(state, favorites) }
+            composable(Tab.STANDINGS.route) { StandingsScreen(state, favorites, model::refreshNow) }
             composable(Tab.NEWS.route) { NewsScreen(state, model::refreshNow, openStory) }
             composable(Tab.TEAMS.route) { TeamsScreen(state, favorites, model.favorites::toggle, openGame) }
             composable("game/{id}") { entry ->

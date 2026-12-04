@@ -25,6 +25,10 @@ import androidx.compose.material.icons.filled.SportsGolf
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.SportsVolleyball
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,10 +39,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.homestandlive.app.data.AppState
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
 import com.homestandlive.app.model.GameTeamSide
@@ -49,6 +55,35 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 // Small pieces shared by the phone screens (port of iOS/Views/Components.swift).
+
+/** Stands in for a screen's content until there is some: "Loading…" before the
+ *  first load finishes (or while retrying), "Couldn't reach …" with Try again
+ *  when it failed, otherwise a plain note. Same card as iOS LoadStatus. */
+@Composable
+fun LoadStatus(state: AppState, empty: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HS.surface)
+            .padding(horizontal = 16.dp, vertical = 28.dp),
+    ) {
+        when {
+            state.lastRefreshed == null || (state.refreshing && !state.usingLiveData) -> {
+                CircularProgressIndicator(color = HS.gold, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+                Text("Loading the ${state.conference.name}…", color = HS.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+            }
+            !state.usingLiveData -> {
+                Icon(Icons.Filled.WifiOff, null, tint = HS.gold, modifier = Modifier.size(30.dp))
+                Text("Couldn't reach the ${state.conference.name}", fontWeight = FontWeight.Bold, fontSize = 17.sp, textAlign = TextAlign.Center)
+                Text("Check your connection, then try again.", color = HS.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+                Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = HS.gold, contentColor = Color.Black)) {
+                    Text("Try again", fontWeight = FontWeight.Bold)
+                }
+            }
+            else -> Text(empty, color = HS.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+        }
+    }
+}
 
 private fun fmt(pattern: String) = DateTimeFormatter.ofPattern(pattern, Locale.getDefault()).withZone(ZoneId.systemDefault())
 private val dayTime = fmt("EEE h:mm a")

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.homestandlive.app.model.Conference
 import com.homestandlive.app.model.Conferences
 import com.homestandlive.app.model.Doubleheader
+import com.homestandlive.app.model.Edition
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
 import com.homestandlive.app.model.NewsItem
@@ -51,9 +52,13 @@ data class AppState(
     fun doubleheader(game: Game) = Doubleheader.pair(game, games)
 
     companion object {
-        fun sample(conference: Conference): AppState {
+        /** A conference's starting state: its member schools (real names and
+         *  colors, which the feed mapper builds on), plus sample games only
+         *  if the edition allows them. */
+        fun initial(conference: Conference): AppState {
             val set = SampleData.forConference(conference)
-            return AppState(conference, set.games, set.news, set.standings, set.schools)
+            return if (Edition.SAMPLE_GAMES) AppState(conference, set.games, set.news, set.standings, set.schools)
+            else AppState(conference, emptyList(), emptyList(), emptyList(), set.schools)
         }
     }
 }
@@ -62,7 +67,7 @@ data class AppState(
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("homestand", Context.MODE_PRIVATE)
 
-    private val _state = MutableStateFlow(AppState.sample(Conferences.byId(prefs.getString(LAST_CONFERENCE, null)) ?: Conferences.frontier))
+    private val _state = MutableStateFlow(AppState.initial(Edition.conference(prefs.getString(LAST_CONFERENCE, null))))
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     val favorites = FavoritesStore(app)
@@ -76,7 +81,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun select(conference: Conference) {
         prefs.edit().putString(LAST_CONFERENCE, conference.id).apply()
         if (conference.id == _state.value.conference.id) return
-        _state.value = AppState.sample(conference)
+        _state.value = AppState.initial(conference)
         startRefreshing()
     }
 
@@ -105,7 +110,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
                 FCSportsAPI.fetchCalendar(conference)?.let { feed ->
                     val mapped = FeedMapper.mapCatalog(feed, _state.value.schools, conference = conference)
-                    if (mapped.games.isNotEmpty()) {
+                    // An empty schedule is real news (off-season) unless sample
+                    // games are standing in, which it shouldn't wipe out.
+                    if (mapped.games.isNotEmpty() || !Edition.SAMPLE_GAMES) {
                         update(conference) { it.copy(schools = mapped.schools, games = mapped.games, usingLiveData = true) }
                         refreshStandings(conference)
                     }
@@ -117,9 +124,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
                 newsFetch.await()?.takeIf { it.isNotEmpty() }?.let { items -> update(conference) { it.copy(news = items) } }
             }
-            update(conference) { it.copy(lastRefreshed = Instant.now()) }
         } finally {
-            _state.update { it.copy(refreshing = false) }
+            // Stamped even when a fetch threw, so the screens move on from
+            // "Loading…" to "Couldn't reach …".
+            _state.update {
+                if (it.conference.id == conference.id) it.copy(refreshing = false, lastRefreshed = Instant.now())
+                else it.copy(refreshing = false)
+            }
         }
     }
 

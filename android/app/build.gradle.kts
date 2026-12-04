@@ -6,13 +6,14 @@ plugins {
 
 android {
     namespace = "com.homestandlive.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         // Same reverse-DNS id as the iPhone and Apple TV apps.
         applicationId = "com.homestandlive.app"
         minSdk = 26
-        targetSdk = 35
+        // Google Play requires new apps to target Android 16 (API 36).
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
     }
@@ -22,6 +23,15 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Unsigned here: the Play upload key signs the bundle (.aab)
+            // before it goes to the Play Console.
+        }
+        // The store build exactly (shrunk and optimized), but signed with the
+        // test key so it installs on the emulator or a phone for checking.
+        create("staging") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
         }
     }
 

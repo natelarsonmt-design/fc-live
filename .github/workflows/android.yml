@@ -41,9 +41,9 @@ jobs:
         working-directory: android
         run: gradle --no-daemon testDebugUnitTest
 
-      - name: Build debug APK
+      - name: Build debug APK, store-equivalent staging APK and Play bundle
         working-directory: android
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon assembleDebug assembleStaging bundleRelease
 
       - name: Test report
         if: failure()
@@ -57,3 +57,15 @@ jobs:
         with:
           name: HomestandLive-android-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload staging APK (the store build, test-signed, for checking)
+        uses: actions/upload-artifact@v4
+        with:
+          name: HomestandLive-android-staging-apk
+          path: android/app/build/outputs/apk/staging/app-staging.apk
+
+      - name: Upload Play bundle (unsigned; sign with the upload key before uploading)
+        uses: actions/upload-artifact@v4
+        with:
+          name: HomestandLive-android-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab

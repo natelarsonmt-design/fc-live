@@ -2,6 +2,48 @@ import SwiftUI
 
 // MARK: - Small pieces shared by the phone screens
 
+/// Stands in for a screen's content until there is some: "Loading…" before
+/// the first load finishes, "Couldn't reach …" (with Try again) when it
+/// failed, otherwise a plain note that there's nothing to show yet.
+/// Same card as Android's LoadStatus (ui/Components.kt).
+struct LoadStatus: View {
+    @EnvironmentObject private var model: AppModel
+    var empty = "Nothing scheduled right now."
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if model.lastRefreshed == nil {
+                ProgressView().tint(FCTheme.gold)
+                Text("Loading the \(model.conference.name)…")
+                    .font(.subheadline)
+                    .foregroundStyle(FCTheme.textSecondary)
+            } else if !model.usingLiveData {
+                Image(systemName: "wifi.exclamationmark")
+                    .font(.title2)
+                    .foregroundStyle(FCTheme.gold)
+                Text("Couldn't reach the \(model.conference.name)")
+                    .font(.headline)
+                Text("Check your connection, then try again.")
+                    .font(.footnote)
+                    .foregroundStyle(FCTheme.textSecondary)
+                Button("Try again") { Task { await model.refresh() } }
+                    .buttonStyle(.borderedProminent)
+                    .tint(FCTheme.gold)
+                    .foregroundStyle(.black)
+            } else {
+                Text(empty)
+                    .font(.subheadline)
+                    .foregroundStyle(FCTheme.textSecondary)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 16)
+        .background(FCTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
 struct LiveTag: View {
     var body: some View {
         HStack(spacing: 4) {

@@ -56,7 +56,8 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     openGame: (Game) -> Unit,
     openStory: (NewsItem) -> Unit,
-    switchConference: () -> Unit,
+    /** Null when this build offers only one conference. */
+    switchConference: (() -> Unit)?,
 ) {
     Column(Modifier.fillMaxSize()) {
         CenterAlignedTopAppBar(
@@ -64,10 +65,12 @@ fun HomeScreen(
             navigationIcon = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 8.dp).clip(CircleShape).clickable(onClick = switchConference).padding(4.dp),
+                    modifier = Modifier.padding(start = 8.dp).clip(CircleShape)
+                        .then(if (switchConference != null) Modifier.clickable(onClick = switchConference) else Modifier)
+                        .padding(4.dp),
                 ) {
                     ConferenceBadge(state.conference, 30.dp)
-                    Icon(Icons.Filled.ArrowDropDown, "Switch conference", tint = HS.textSecondary)
+                    if (switchConference != null) Icon(Icons.Filled.ArrowDropDown, "Switch conference", tint = HS.textSecondary)
                 }
             },
             actions = { CastButton() },
@@ -79,6 +82,11 @@ fun HomeScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                if (state.games.isEmpty()) {
+                    item(key = "status") {
+                        LoadStatus(state, "No games scheduled right now.", onRefresh, Modifier.padding(horizontal = 16.dp))
+                    }
+                }
                 state.featured(favorites)?.let { hero ->
                     item(key = "hero") {
                         HeroCard(state.current(hero), Modifier.padding(horizontal = 16.dp)) { openGame(hero) }
@@ -88,7 +96,8 @@ fun HomeScreen(
                     Text(
                         state.conference.name.uppercase(),
                         color = HS.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp).clickable(onClick = switchConference),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                            .then(if (switchConference != null) Modifier.clickable(onClick = switchConference) else Modifier),
                     )
                 }
                 item(key = "cast") { CastHint(modifier = Modifier.padding(horizontal = 16.dp)) }

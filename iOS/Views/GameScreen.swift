@@ -193,7 +193,7 @@ struct GamePage: View {
                                       homeName: game.home.school.name)
             if !lines.isEmpty { return lines }
         }
-        return model.usingLiveData || game.status == .upcoming ? [] : SampleData.liveStats
+        return !Edition.sampleGames || model.usingLiveData || game.status == .upcoming ? [] : SampleData.liveStats
     }
 
     @ViewBuilder

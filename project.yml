@@ -38,18 +38,15 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        UISupportedInterfaceOrientations~ipad:
-          - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationPortraitUpsideDown
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
     settings:
       base:
         PRODUCT_NAME: HomestandLive
         PRODUCT_BUNDLE_IDENTIFIER: com.homestandlive.app
-        TARGETED_DEVICE_FAMILY: "1,2"
+        # iPhone only for store version 1 (user's call, 2026-12-04); add
+        # ",2" and iPad orientations/screenshots for iPad later.
+        TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   FCLive:
     type: application

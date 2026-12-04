@@ -226,7 +226,7 @@ struct GameDetailPage: View {
                                       homeName: game.home.school.name)
             if !lines.isEmpty { return lines }
         }
-        return model.usingLiveData ? [] : SampleData.liveStats
+        return !Edition.sampleGames || model.usingLiveData ? [] : SampleData.liveStats
     }
 
     @ViewBuilder

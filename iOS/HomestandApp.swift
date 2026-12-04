@@ -11,7 +11,8 @@ struct HomestandApp: App {
     @StateObject private var favorites = FavoritesStore()
     @StateObject private var conferenceFavorites = FavoritesStore.conferences()
     @State private var showSplash = true
-    @State private var picking = true
+    /// The conference wheel shows at launch only when there is a choice.
+    @State private var picking = Edition.picksConference
 
     init() {
         PhoneAudio.useForLaunch()

@@ -53,6 +53,7 @@ import com.homestandlive.app.data.LiveGameStats
 import com.homestandlive.app.data.SampleData
 import com.homestandlive.app.data.SidearmLiveStats
 import com.homestandlive.app.model.Conferences
+import com.homestandlive.app.model.Edition
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
 import com.homestandlive.app.model.GameTeamSide
@@ -146,7 +147,7 @@ private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onP
 private fun statLines(game: Game, live: LiveGameStats?, box: BoxScore?, usingLiveData: Boolean): List<StatLine> {
     live?.statLines?.takeIf { it.isNotEmpty() }?.let { return it }
     box?.statLines(game.away.school.name, game.home.school.name)?.takeIf { it.isNotEmpty() }?.let { return it }
-    return if (usingLiveData || game.status == GameStatus.UPCOMING) emptyList() else SampleData.liveStats
+    return if (!Edition.SAMPLE_GAMES || usingLiveData || game.status == GameStatus.UPCOMING) emptyList() else SampleData.liveStats
 }
 
 @Composable
