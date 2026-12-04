@@ -310,6 +310,16 @@ struct GamePage: View {
                             .frame(width: wide ? 58 : 40)
                         }
                     }
+                    // Room for the fade below once scrolled to the end.
+                    .padding(.trailing, 24)
+                }
+                // Fade the right edge so a cut-off column reads as "more".
+                .mask {
+                    HStack(spacing: 0) {
+                        Rectangle()
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 24)
+                    }
                 }
             }
             Text("Starters in bold. Slide the numbers sideways for more.")

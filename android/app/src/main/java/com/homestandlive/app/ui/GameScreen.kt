@@ -40,7 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -330,7 +335,25 @@ private fun PlayerTable(team: BoxScore.TeamTotals) {
             }
             Cell("Totals", bold = true, alignEnd = false)
         }
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
+        val scroll = rememberScrollState()
+        Row(
+            Modifier
+                // Fade the right edge while more columns are off screen.
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    if (scroll.value < scroll.maxValue) {
+                        val fade = 28.dp.toPx()
+                        drawRect(
+                            Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade, endX = size.width),
+                            topLeft = androidx.compose.ui.geometry.Offset(size.width - fade, 0f),
+                            size = androidx.compose.ui.geometry.Size(fade, size.height),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                }
+                .horizontalScroll(scroll)
+        ) {
             columns.forEach { label ->
                 val wide = team.players.any { (it.values[label]?.length ?: 0) > 3 }
                 Column(Modifier.width(if (wide) 58.dp else 40.dp)) {
