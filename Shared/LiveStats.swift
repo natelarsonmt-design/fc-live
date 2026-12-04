@@ -155,6 +155,20 @@ struct LenientPlay: Decodable {
 
 struct SidearmTeamStats: Decodable {
     var totals: Totals?
+    var playerGroups: LenientDictionary<PlayerGroup>?
+
+    /// A box-score table of players: Key maps field → column label.
+    struct PlayerGroup: Decodable {
+        var key: [String: LenientString]?
+        var values: [[String: LenientString]]?
+        enum CodingKeys: String, CodingKey { case key = "Key", values = "Values" }
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        totals = try? c.decodeIfPresent(Totals.self, forKey: .totals)
+        playerGroups = try? c.decodeIfPresent(LenientDictionary<PlayerGroup>.self, forKey: .playerGroups)
+    }
 
     struct Totals: Decodable {
         var fullKey: [String: LenientString]?
@@ -162,7 +176,7 @@ struct SidearmTeamStats: Decodable {
         enum CodingKeys: String, CodingKey { case fullKey = "FullKey", values = "Values" }
     }
 
-    enum CodingKeys: String, CodingKey { case totals = "Totals" }
+    enum CodingKeys: String, CodingKey { case totals = "Totals", playerGroups = "PlayerGroups" }
 }
 
 /// Accepts a JSON string, number, bool or null.
@@ -197,6 +211,9 @@ struct LiveGameStats: Hashable {
         var periodScores: [String]
         var totals: [String: String]          // stat key → value
         var leaders: [Leader]
+        /// Box-score lines from the feed's player group, SIDEARM column names.
+        var players: [BoxScore.PlayerLine] = []
+        var playerLabels: [String] = []
     }
 
     struct Leader: Hashable {
@@ -321,9 +338,15 @@ struct LiveGameStats: Hashable {
         func row(_ side: Side, name: String) -> BoxScore.LineRow {
             BoxScore.LineRow(name: name, periods: side.periodScores, total: side.score.map(String.init) ?? "–")
         }
+        let teams = [(away, awayName), (home, homeName)]
+            .filter { !$0.0.players.isEmpty }
+            .map { side, name in
+                BoxScore.TeamTotals(name: name, labels: [], values: [:], topScorer: nil,
+                                    players: side.players, playerLabels: side.playerLabels)
+            }
         return BoxScore(periodHeaders: periodHeaders,
                         lineRows: [row(away, name: awayName), row(home, name: homeName)],
-                        teams: [])
+                        teams: teams)
     }
 }
 
@@ -357,11 +380,14 @@ enum LiveStatsParser {
                                          number: player.uniformNumber, value: value))
                 }
             }
+            let (playerLabels, players) = playerLines(file.stats?[key]?.playerGroups)
             return .init(name: cleanName(team.name ?? ""),
                          score: team.score?.value,
                          periodScores: (team.periodScores ?? []).map(\.value),
                          totals: totals,
-                         leaders: leaders)
+                         leaders: leaders,
+                         players: players,
+                         playerLabels: playerLabels)
         }
 
         let fullKeys = file.stats?["HomeTeam"]?.totals?.fullKey?.mapValues(\.value) ?? [:]
@@ -397,6 +423,32 @@ enum LiveStatsParser {
     }
 
     /// "#14 Rocky Mountain College" / "No. 4 Montana Tech" → bare school name.
+    private static let basketballFields = ["Minutes", "Fgam", "Tpam", "Ftma", "OffensiveRebounds",
+        "DefensiveRebounds", "TotalRebounds", "Assists", "Steals", "Blocks", "Turnovers", "PersonalFouls", "Points"]
+
+    /// Basketball's "Players" group, in the SIDEARM box score's columns
+    /// (other sports' groups aren't mapped yet).
+    static func playerLines(_ groups: LenientDictionary<SidearmTeamStats.PlayerGroup>?) -> ([String], [BoxScore.PlayerLine]) {
+        guard let group = groups?["Players"], let key = group.key, key["Fgam"] != nil else { return ([], []) }
+        let fields = basketballFields.filter { key[$0] != nil }
+        var labels: [String] = []
+        var players: [BoxScore.PlayerLine] = []
+        for row in group.values ?? [] {
+            let name = row["Name"]?.value.trimmingCharacters(in: .whitespaces) ?? ""
+            guard !name.isEmpty, name.lowercased() != "team" else { continue }
+            let line = BoxScore.sidearmColumns(fields.map { f in
+                (f, row[f]?.value.trimmingCharacters(in: .whitespaces) ?? "")
+            })
+            if labels.isEmpty { labels = line.map(\.0) }
+            players.append(BoxScore.PlayerLine(
+                number: row["Uni"]?.value.trimmingCharacters(in: .whitespaces) ?? "",
+                name: BoxScore.displayName(name),
+                starter: row["Position"]?.value.trimmingCharacters(in: .whitespaces) == "*",
+                values: Dictionary(line, uniquingKeysWith: { first, _ in first })))
+        }
+        return (labels, players)
+    }
+
     static func cleanName(_ raw: String) -> String {
         raw.replacingOccurrences(of: "^\\s*(#\\d+|No\\.\\s*\\d+)\\s+", with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)

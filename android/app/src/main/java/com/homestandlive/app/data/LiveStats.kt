@@ -231,25 +231,23 @@ object LiveStatsParser {
         return base.copy(recentPlays = plays)
     }
 
-    private val playerMeta = setOf("Uni", "Name", "Position", "CurrentlyInGame", "PersonId")
     private val basketballFields = listOf("Minutes", "Fgam", "Tpam", "Ftma", "OffensiveRebounds",
         "DefensiveRebounds", "TotalRebounds", "Assists", "Steals", "Blocks", "Turnovers", "PersonalFouls", "Points")
 
-    /** The team's player group (basketball's single "Players" group, or a
-     *  sport's only group); sports split into several groups are left out. */
+    /** Basketball's "Players" group, in the SIDEARM box score's columns
+     *  (other sports' groups aren't mapped yet). */
     fun players(groups: JsonElement?): Pair<List<String>, List<BoxScore.PlayerLine>> {
         val none = emptyList<String>() to emptyList<BoxScore.PlayerLine>()
         val all = groups.obj ?: return none
-        val group = all["Players"]?.takeIf { it.obj != null } ?: all.values.singleOrNull() ?: return none
+        val group = all["Players"]?.takeIf { it.obj != null } ?: return none
         val key = group["Key"].obj ?: return none
-        val basketball = "Fgam" in key
-        val fields = if (basketball) basketballFields.filter { it in key } else key.keys.filter { it !in playerMeta }
+        if ("Fgam" !in key) return none
+        val fields = basketballFields.filter { it in key }
         var labels = emptyList<String>()
         val players = group["Values"].arr.orEmpty().mapNotNull { row ->
             val name = row["Name"].str?.trim().orEmpty()
             if (name.isEmpty() || name.lowercase() == "team") return@mapNotNull null
-            val pairs = fields.map { f -> (if (basketball) f else key[f].str ?: f) to row[f].str.orEmpty().trim() }
-            val line = if (basketball) BoxScore.sidearmColumns(pairs) else pairs
+            val line = BoxScore.sidearmColumns(fields.map { f -> f to row[f].str.orEmpty().trim() })
             if (labels.isEmpty()) labels = line.map { it.first }
             BoxScore.PlayerLine(row["Uni"].str.orEmpty().trim(), BoxScore.displayName(name),
                 row["Position"].str?.trim() == "*", line.toMap())

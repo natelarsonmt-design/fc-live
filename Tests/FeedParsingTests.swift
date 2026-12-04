@@ -143,6 +143,87 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(box.team(matching: "Mayville State")).players.isEmpty)
     }
 
+    func testBoxScorePairsTeamsByPageOrderWhenNamesDiffer() throws {
+        let box = try loadBoxScore()
+        // Schedule names the page doesn't use: visitor first, as printed.
+        let pair = try XCTUnwrap(box.pair(awayName: "VCSU", homeName: "MSU"))
+        XCTAssertEqual(pair.away.name, "Valley City State")
+        XCTAssertEqual(pair.home.name, "Mayville State")
+        // One name matches the home side: the other team is the visitor.
+        let flipped = try XCTUnwrap(box.pair(awayName: "Vikings", homeName: "Valley City State"))
+        XCTAssertEqual(flipped.away.name, "Mayville State")
+        XCTAssertEqual(flipped.home.name, "Valley City State")
+        XCTAssertEqual(box.statLines(awayName: "VCSU", homeName: "MSU").first { $0.label == "Points" }?.away, "69")
+    }
+
+    func testParsesPrestoSportsBoxScore() throws {
+        let html = String(decoding: try fixture("presto-boxscore-mbkb", "html"), as: UTF8.self)
+        let box = try XCTUnwrap(BoxscoreParser.parse(html: html))
+        XCTAssertEqual(box.periodHeaders, ["1", "2"])
+        XCTAssertEqual(box.lineRows.map(\.name), ["Lawrence Tech", "Cleary (MI)"])
+        XCTAssertEqual(box.lineRows[0].periods, ["45", "40"])
+        XCTAssertEqual(box.lineRows[1].total, "68")
+
+        // Each team once, though the page prints every table twice.
+        XCTAssertEqual(box.teams.map(\.name), ["Lawrence Tech", "Cleary (MI)"])
+        let ltu = box.teams[0]
+        XCTAssertEqual(ltu.players.count, 12)
+        XCTAssertEqual(ltu.players.filter(\.starter).count, 5)
+        XCTAssertEqual(box.teams[1].players.count, 13)
+        let lake = ltu.players[0]
+        XCTAssertEqual(lake.number, "3")
+        XCTAssertEqual(lake.name, "Lake McIntosh")
+        XCTAssertTrue(lake.starter)
+        XCTAssertEqual(lake.values["FG"], "2-11")
+        XCTAssertEqual(lake.values["ORB-DRB"], "1-7")
+        XCTAssertEqual(lake.values["A"], "6")
+        XCTAssertEqual(lake.values["PTS"], "5")
+        XCTAssertFalse(ltu.players.contains { $0.name == "Team" })
+        XCTAssertFalse(try XCTUnwrap(ltu.players.last).starter)
+        // Same columns as a SIDEARM box score.
+        XCTAssertEqual(Array(ltu.playerColumns.prefix(8)), ["MIN", "PTS", "REB", "A", "FG", "3PT", "FT", "ORB-DRB"])
+        XCTAssertEqual(ltu.topScorer, "Vuk Zarubica — 27 PTS, 8 REB")
+
+        // Team tab from the totals rows.
+        XCTAssertEqual(ltu.values["FG"], "36-71")
+        XCTAssertNil(ltu.values["MIN"])
+        let lines = box.statLines(awayName: "Lawrence Tech University", homeName: "Cleary")
+        XCTAssertEqual(Array(lines.prefix(6).map(\.label)),
+                       ["Field Goals", "3-Pointers", "Free Throws", "Off-Def Rebounds", "Rebounds", "Assists"])
+        XCTAssertEqual(lines.first { $0.label == "Points" }?.away, "85")
+        XCTAssertEqual(lines.first { $0.label == "Points" }?.home, "68")
+    }
+
+    func testBoxScoreLinkSkipsChallengedHostsAndPicksBoxScores() {
+        func game(_ stats: String?, _ live: String?) -> Game {
+            var g = rockyGame(home: SampleData.carroll, away: SampleData.montanaTech)
+            g.statsURL = stats.flatMap(URL.init(string:))
+            g.liveStatsURL = live.flatMap(URL.init(string:))
+            return g
+        }
+        let whac = "https://whac.net/sports/mbkb/2026-27/boxscores/20261121_1tas.xml"
+        let naia = "http://naiastats.prestosports.com/sports/wbkb/2026-27/boxscores/20261203_jzlk.xml"
+        XCTAssertEqual(FCSportsAPI.boxScoreURL(for: game(nil, whac))?.absoluteString, whac)
+        XCTAssertEqual(FCSportsAPI.boxScoreURL(for: game("https://frontier.fcsports.org/boxscore.aspx?id=1", naia))?.absoluteString,
+                       "https://frontier.fcsports.org/boxscore.aspx?id=1")
+        XCTAssertNil(FCSportsAPI.boxScoreURL(for: game(nil, naia)))
+        XCTAssertNil(FCSportsAPI.boxScoreURL(for: game(nil, "https://gobattlinbears.com/sidearmstats/wbball/summary")))
+    }
+
+    func testLiveStatsCarryPlayerLines() throws {
+        let live = try loadLive("sidearm-mbball-final")
+        let first = try XCTUnwrap(live.home.players.first)
+        XCTAssertEqual(first.number, "10")
+        XCTAssertEqual(first.name, "M. Jourdan")
+        XCTAssertTrue(first.starter)
+        XCTAssertEqual(first.values["FG"], "1-6")
+        XCTAssertEqual(first.values["PTS"], "2")
+        XCTAssertEqual(first.values["ORB-DRB"], "1-5")
+        let box = live.boxScore(awayName: "Away", homeName: "Home")
+        XCTAssertEqual(box.teams.map(\.name), ["Away", "Home"])
+        XCTAssertEqual(Array(box.teams[1].playerColumns.prefix(7)), ["MIN", "PTS", "REB", "A", "FG", "3PT", "FT"])
+    }
+
     func testBoxScoreTopScorers() throws {
         let box = try loadBoxScore()
         XCTAssertEqual(box.teams[0].topScorer, "Liz Lukken — 23 PTS, 3 REB")

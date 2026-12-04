@@ -242,15 +242,17 @@ struct GamePage: View {
         }
     }
 
-    /// Box score player lines for both teams (finished SIDEARM games).
+    /// Player lines for both teams: live stats, else the box score page.
     private var playerTeams: [BoxScore.TeamTotals]? {
-        guard let box,
-              let away = box.team(matching: game.away.school.name),
-              let home = box.team(matching: game.home.school.name),
-              away.name != home.name,
-              !(away.players.isEmpty && home.players.isEmpty)
+        let away = game.away.school.name, home = game.home.school.name
+        if let liveStarted {
+            let teams = liveStarted.boxScore(awayName: away, homeName: home).teams
+            if teams.count == 2 { return teams }
+        }
+        guard let pair = box?.pair(awayName: away, homeName: home),
+              !(pair.away.players.isEmpty && pair.home.players.isEmpty)
         else { return nil }
-        return [away, home]
+        return [pair.away, pair.home]
     }
 
     /// Team totals side by side, and each player's line, one team at a time.
@@ -484,13 +486,17 @@ struct GamePage: View {
 
     // MARK: loading
 
+    /// The game's box score page (SIDEARM or PrestoSports): once when final,
+    /// every minute while the game is on.
     private func loadBoxScore() async {
-        guard game.status == .finished,
-              let url = game.statsURL,
-              Conferences.isConferenceSite(url),
-              url.path.contains("boxscore")
-        else { return }
-        box = try? await FCSportsAPI.fetchBoxScore(from: url)
+        guard let url = FCSportsAPI.boxScoreURL(for: game) else { return }
+        while !Task.isCancelled {
+            let status = model.current(game).status
+            guard status != .upcoming else { return }
+            if let parsed = try? await FCSportsAPI.fetchBoxScore(from: url) { box = parsed }
+            guard status == .live else { return }
+            try? await Task.sleep(for: .seconds(60))
+        }
     }
 
     /// Reads SIDEARM Stats now, then every 20 s while the game is on.
