@@ -121,11 +121,15 @@ fun VideoArea(game: Game, autoPlay: Boolean = false) {
     }
     LaunchedEffect(game.id) { if (autoPlay) watch() }
 
+    // A WebView inside a rounded Compose clip is drawn into an offscreen
+    // layer, which some GPUs leave blank (sound, no picture). The embed
+    // rounds its own corners in CSS instead.
+    val embedding = playing && hls == null && videoID != null && !embedFailed && !(onTv && castSession != null)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(16.dp)),
+            .then(if (embedding) Modifier else Modifier.clip(RoundedCornerShape(16.dp))),
     ) {
         when {
             onTv && castSession != null -> PlayingOnTv(Cast.deviceName(ctx)) { onTv = false; playing = true }
@@ -217,7 +221,7 @@ private fun YouTubeEmbed(videoID: String, onFail: () -> Unit) {
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
                 webChromeClient = WebChromeClient()
-                setBackgroundColor(android.graphics.Color.BLACK)
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 addJavascriptInterface(object {
                     @JavascriptInterface
                     fun failed(@Suppress("UNUSED_PARAMETER") code: Int) {
@@ -280,8 +284,8 @@ fun openInApp(ctx: android.content.Context, url: String) {
 fun youTubePage(id: String) = """
     <!doctype html><html><head>
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <style>html,body{margin:0;height:100%;background:#000}
-    #player{position:absolute;inset:0;width:100%;height:100%;border:0}</style>
+    <style>html,body{margin:0;height:100%;background:transparent}
+    #player{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:16px;background:#000}</style>
     </head><body>
     <div id="player"></div>
     <script>
