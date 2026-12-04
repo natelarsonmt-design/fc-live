@@ -58,6 +58,7 @@ fun HomestandApp(model: AppModel) {
     var picked by rememberSaveable { mutableStateOf(false) }
     val state by model.state.collectAsStateWithLifecycle()
     val conferenceFavorites by model.conferenceFavorites.ids.collectAsStateWithLifecycle()
+    val teamFavorites by model.favorites.ids.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(HS.background)) {
         if (picking) {
             BackHandler(enabled = picked) { picking = false }
@@ -65,6 +66,8 @@ fun HomestandApp(model: AppModel) {
                 current = state.conference,
                 favorites = conferenceFavorites,
                 onToggleFavorite = { model.conferenceFavorites.toggle(it.id) },
+                teamFavorites = teamFavorites,
+                onToggleTeam = { model.favorites.toggle(it) },
                 onPick = { model.select(it); picking = false; picked = true },
             )
         } else {

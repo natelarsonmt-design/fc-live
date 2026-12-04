@@ -943,4 +943,31 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertEqual(rows[3].location, "Bryan College, Dayton, Tenn.")
     }
 
+    // MARK: school wheel
+
+    func testSchoolWheelListsEveryMemberOnce() {
+        let all = SchoolDirectory.all
+        XCTAssertEqual(all.count, Set(all.map(\.id)).count)
+        for c in Conferences.all {
+            for id in c.fullMembers {
+                let entry = SchoolDirectory.entry(id)
+                XCTAssertNotNil(entry, "\(id) is missing")
+                XCTAssertTrue(entry?.conference.fullMembers.contains(id) ?? false, "\(id) opens \(entry?.conference.id ?? "-")")
+            }
+            for id in c.affiliates.keys { XCTAssertNotNil(SchoolDirectory.entry(id), "\(id) is missing") }
+        }
+        let names = all.map(\.school.name)
+        XCTAssertEqual(names, names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+        // Arizona Christian plays Frontier football but belongs to the GSAC.
+        XCTAssertEqual(SchoolDirectory.entry("acu")?.conference.id, "gsac")
+        XCTAssertEqual(SchoolDirectory.entry("carroll")?.conference.id, "frontier")
+    }
+
+    func testSchoolSearchMatchesNamesAndConferences() {
+        XCTAssertTrue(SchoolDirectory.search("fighting saints").contains { $0.id == "carroll" })
+        XCTAssertEqual(Set(SchoolDirectory.search("WHAC").map(\.id)), Conferences.whac.fullMembers)
+        XCTAssertEqual(SchoolDirectory.search("  ").count, SchoolDirectory.all.count)
+        XCTAssertTrue(SchoolDirectory.search("zzzz").isEmpty)
+    }
+
 }

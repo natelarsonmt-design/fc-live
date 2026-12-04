@@ -9,6 +9,7 @@ import com.homestandlive.app.data.LiveStatsParser
 import com.homestandlive.app.data.PrestoCalendar
 import com.homestandlive.app.data.RSSParser
 import com.homestandlive.app.data.SampleData
+import com.homestandlive.app.data.SchoolDirectory
 import com.homestandlive.app.data.SidearmLiveStats
 import com.homestandlive.app.data.StandingsParser
 import com.homestandlive.app.data.StreamMap
@@ -661,6 +662,33 @@ class FeedParsingTest {
         assertEquals("Columbia, SC - Younts Stadium", rows[2].location)
         assertEquals(ids["bryan"], rows[3].school?.id) // tentative, but scored
         assertEquals("Bryan College, Dayton, Tenn.", rows[3].location)
+    }
+
+    // MARK: school wheel
+
+    @Test
+    fun schoolWheelListsEveryMemberOnce() {
+        val all = SchoolDirectory.all
+        assertEquals(all.size, all.map { it.school.id }.toSet().size)
+        for (c in Conferences.all) for (id in c.fullMembers) {
+            val e = SchoolDirectory.entry(id)
+            assertNotNull("$id is missing", e)
+            assertTrue("$id opens ${e!!.conference.id}", id in e.conference.fullMembers)
+        }
+        for (c in Conferences.all) for (id in c.affiliates.keys) assertNotNull("$id is missing", SchoolDirectory.entry(id))
+        assertEquals(all.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.school.name }), all)
+        // Arizona Christian plays Frontier football but belongs to the GSAC.
+        assertEquals("gsac", SchoolDirectory.entry("acu")?.conference?.id)
+        assertEquals("frontier", SchoolDirectory.entry("carroll")?.conference?.id)
+    }
+
+    @Test
+    fun schoolSearchMatchesNamesAndConferences() {
+        assertTrue(SchoolDirectory.search("fighting saints").any { it.school.id == "carroll" })
+        val whac = SchoolDirectory.search("WHAC")
+        assertEquals(Conferences.whac.fullMembers, whac.map { it.school.id }.toSet())
+        assertEquals(SchoolDirectory.all.size, SchoolDirectory.search("  ").size)
+        assertTrue(SchoolDirectory.search("zzzz").isEmpty())
     }
 
 }
