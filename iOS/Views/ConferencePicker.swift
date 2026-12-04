@@ -93,7 +93,9 @@ struct ConferencePicker: View {
                 title: "YOUR CONFERENCES",
                 hint: "Tap ☆ on a conference to keep it here.",
                 items: Edition.conferences.filter { favorites.contains($0.id) },
-                pick: onPick
+                name: \.shortName,
+                pick: onPick,
+                remove: { favorites.toggle(id: $0.id) }
             ) { c in
                 ConferenceBadge(conference: c, size: 30)
                 Text(c.shortName).font(.subheadline.weight(.bold))
@@ -119,7 +121,9 @@ struct ConferencePicker: View {
                 title: "YOUR TEAMS",
                 hint: "Tap ☆ on a school to keep it here. Your teams come first on Home and Scores.",
                 items: SchoolDirectory.all.filter { teamFavorites.contains($0.id) },
-                pick: { onPick($0.conference) }
+                name: \.school.name,
+                pick: { onPick($0.conference) },
+                remove: { teamFavorites.toggle($0.school) }
             ) { e in
                 SchoolBadge(school: e.school, size: 30)
                 Text(e.school.name).font(.subheadline.weight(.bold)).lineLimit(1)
@@ -130,6 +134,9 @@ struct ConferencePicker: View {
                 .padding(.top, 12)
 
             let shown = shownSchools
+            letterBar(available: Set(shown.map(\.initial)))
+                .padding(.top, 8)
+
             if shown.isEmpty {
                 Text("No school matches “\(query.trimmingCharacters(in: .whitespaces))”.")
                     .font(.subheadline)
@@ -178,12 +185,15 @@ struct ConferencePicker: View {
 
     // MARK: pieces
 
-    /// Favorites as one-tap chips, or a hint when there are none.
+    /// Favorites as one-tap chips, each with an × to remove it, or a hint
+    /// when there are none.
     private func favoritesRow<Item: Identifiable, Chip: View>(
         title: String,
         hint: String,
         items: [Item],
+        name: @escaping (Item) -> String,
         pick: @escaping (Item) -> Void,
+        remove: @escaping (Item) -> Void,
         @ViewBuilder chip: @escaping (Item) -> Chip
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -202,14 +212,27 @@ struct ConferencePicker: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(items) { item in
-                            Button { pick(item) } label: {
-                                HStack(spacing: 8) { chip(item) }
-                                    .padding(.leading, 6)
-                                    .padding(.trailing, 14)
-                                    .padding(.vertical, 6)
-                                    .background(FCTheme.surface, in: Capsule())
+                            HStack(spacing: 2) {
+                                Button { pick(item) } label: {
+                                    HStack(spacing: 8) { chip(item) }
+                                }
+                                .buttonStyle(.plain)
+                                Button {
+                                    withAnimation(.snappy) { remove(item) }
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(FCTheme.textSecondary)
+                                        .frame(width: 30, height: 30)
+                                        .contentShape(Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Remove \(name(item)) from favorites")
                             }
-                            .buttonStyle(.plain)
+                            .padding(.leading, 6)
+                            .padding(.trailing, 6)
+                            .padding(.vertical, 6)
+                            .background(FCTheme.surface, in: Capsule())
                         }
                     }
                     .padding(.horizontal, 20)
@@ -217,6 +240,43 @@ struct ConferencePicker: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A–Z under the search box: tap a letter, or slide along the bar, to
+    /// spin the wheel to the first school with that letter. Letters with no
+    /// school are dimmed and jump to the next letter that has one.
+    private func letterBar(available: Set<Character>) -> some View {
+        let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        return GeometryReader { geo in
+            HStack(spacing: 0) {
+                ForEach(letters, id: \.self) { c in
+                    Text(String(c))
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(available.contains(c) ? FCTheme.gold : FCTheme.textSecondary.opacity(0.35))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0).onChanged { drag in
+                    let width = max(geo.size.width, 1)
+                    let touched = min(max(Int(drag.location.x / width * CGFloat(letters.count)), 0), letters.count - 1)
+                    let target = letters[touched...].first { available.contains($0) }
+                        ?? letters.last { available.contains($0) }
+                    if let target { jump(to: target) }
+                }
+            )
+        }
+        .frame(height: 30)
+        .padding(.horizontal, 20)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Jump to a letter")
+    }
+
+    private func jump(to letter: Character) {
+        searching = false
+        guard let entry = shownSchools.first(where: { $0.initial == letter }), centeredSchool != entry.id else { return }
+        centeredSchool = entry.id
     }
 
     private var searchField: some View {

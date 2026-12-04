@@ -674,9 +674,10 @@ final class FeedParsingTests: XCTestCase {
     func testEveryConferenceIsComplete() {
         XCTAssertEqual(Edition.conferences.map(\.id), Conferences.all.map(\.id))
         XCTAssertTrue(Edition.picksConference)
-        XCTAssertEqual(Conferences.all.first?.id, "frontier")
+        XCTAssertEqual(Edition.conference(nil).id, "frontier")
         XCTAssertEqual(Conferences.all.count, 20)
-        XCTAssertEqual(Conferences.all.map(\.shortName).dropFirst(2), Conferences.all.map(\.shortName).dropFirst(2).sorted()[...])
+        let wheel = Conferences.all.map(\.shortName)
+        XCTAssertEqual(wheel, wheel.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
         var names: [String: String] = [:]
         for c in Conferences.all {
             let schools = SampleData.set(for: c).schools
@@ -961,6 +962,8 @@ final class FeedParsingTests: XCTestCase {
         // Arizona Christian plays Frontier football but belongs to the GSAC.
         XCTAssertEqual(SchoolDirectory.entry("acu")?.conference.id, "gsac")
         XCTAssertEqual(SchoolDirectory.entry("carroll")?.conference.id, "frontier")
+        XCTAssertEqual(SchoolDirectory.entry("carroll")?.initial, "C")
+        XCTAssertTrue(all.allSatisfy { $0.initial.isLetter }, "every school files under a letter")
     }
 
     func testSchoolSearchMatchesNamesAndConferences() {

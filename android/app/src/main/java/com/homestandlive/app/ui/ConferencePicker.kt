@@ -3,6 +3,8 @@ package com.homestandlive.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +35,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -45,9 +48,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,10 +61,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -142,7 +154,9 @@ private fun ColumnScope.ConferenceSide(
         hint = "Tap ☆ on a conference to keep it here.",
         list = conferences.filter { it.id in favorites },
         key = { it.id },
+        name = { it.shortName },
         onTap = onPick,
+        onRemove = onToggleFavorite,
     ) { c ->
         ConferenceBadge(c, 30.dp)
         Text(c.shortName, fontWeight = FontWeight.Bold)
@@ -174,19 +188,32 @@ private fun ColumnScope.SchoolSide(
     var query by rememberSaveable { mutableStateOf("") }
     val all = SchoolDirectory.all
     val shown = remember(query) { SchoolDirectory.search(query, all) }
+    val wheelState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
 
     FavoritesRow(
         title = "YOUR TEAMS",
         hint = "Tap ☆ on a school to keep it here. Your teams come first on Home and Scores.",
         list = all.filter { it.school.id in favorites },
         key = { it.school.id },
+        name = { it.school.name },
         onTap = { onPick(it.conference) },
+        onRemove = { onToggleTeam(it.school) },
     ) { e ->
         SchoolBadge(e.school, 30.dp)
         Text(e.school.name, fontWeight = FontWeight.Bold, maxLines = 1)
     }
     Spacer(Modifier.height(12.dp))
     SearchField(query, "Search ${all.size} schools") { query = it }
+    Spacer(Modifier.height(8.dp))
+    LetterBar(available = remember(shown) { shown.map { it.initial }.toSet() }) { letter ->
+        val index = shown.indexOfFirst { it.initial == letter }
+        if (index >= 0) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            scope.launch { wheelState.scrollToItem(index) }
+        }
+    }
     Spacer(Modifier.height(4.dp))
     if (shown.isEmpty()) {
         Text(
@@ -198,6 +225,7 @@ private fun ColumnScope.SchoolSide(
     }
     PickerWheel(
         rows = shown,
+        listState = wheelState,
         key = { it.school.id },
         // Start on the first school of the conference that's open now.
         start = if (query.isBlank()) shown.indexOfFirst { it.conference.id == current.id } else 0,
@@ -216,14 +244,17 @@ private fun ColumnScope.SchoolSide(
     }
 }
 
-/** Favorites as one-tap chips, or a hint when there are none. */
+/** Favorites as one-tap chips, each with an × to remove it, or a hint when
+ *  there are none. */
 @Composable
 private fun <T> FavoritesRow(
     title: String,
     hint: String,
     list: List<T>,
     key: (T) -> String,
+    name: (T) -> String,
     onTap: (T) -> Unit,
+    onRemove: (T) -> Unit,
     chip: @Composable RowScope.(T) -> Unit,
 ) {
     Spacer(Modifier.height(18.dp))
@@ -253,8 +284,16 @@ private fun <T> FavoritesRow(
                         .clip(CircleShape)
                         .background(HS.surface)
                         .clickable { onTap(item) }
-                        .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
-                ) { chip(item) }
+                        .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                ) {
+                    chip(item)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(30.dp).clip(CircleShape).clickable { onRemove(item) },
+                    ) {
+                        Icon(Icons.Filled.Close, "Remove ${name(item)} from favorites", tint = HS.textSecondary, modifier = Modifier.size(18.dp))
+                    }
+                }
             }
         }
     }
@@ -292,6 +331,63 @@ private fun SearchField(text: String, placeholder: String, onChange: (String) ->
     }
 }
 
+/**
+ * A–Z under the search box: tap a letter, or slide along the bar, to spin the
+ * wheel to the first school with that letter. Letters with no school are
+ * dimmed and jump to the next letter that has one.
+ */
+@Composable
+private fun LetterBar(available: Set<Char>, onLetter: (Char) -> Unit) {
+    val letters = remember { ('A'..'Z').toList() }
+    val pick by rememberUpdatedState(onLetter)
+    val has by rememberUpdatedState(available)
+    var width by remember { mutableIntStateOf(1) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(horizontal = 20.dp)
+            .fillMaxWidth()
+            .height(30.dp)
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    var last: Char? = null
+                    fun hit(x: Float) {
+                        val touched = letters[(x / width * letters.size).toInt().coerceIn(0, letters.lastIndex)]
+                        val target = letters.drop(letters.indexOf(touched)).firstOrNull { it in has }
+                            ?: letters.lastOrNull { it in has }
+                        if (target != null && target != last) {
+                            last = target
+                            pick(target)
+                        }
+                    }
+                    val down = awaitFirstDown()
+                    down.consume()
+                    hit(down.position.x)
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull() ?: break
+                        if (!change.pressed) break
+                        change.consume()
+                        hit(change.position.x)
+                    }
+                }
+            }
+            .semantics { contentDescription = "Jump to a letter" },
+    ) {
+        for (c in letters) {
+            Text(
+                c.toString(),
+                textAlign = TextAlign.Center,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (c in available) HS.gold else HS.textSecondary.copy(alpha = 0.35f),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
 @Composable
 private fun Star(on: Boolean, name: String, onToggle: () -> Unit) {
     IconButton(onClick = onToggle) {
@@ -310,13 +406,13 @@ private fun Star(on: Boolean, name: String, onToggle: () -> Unit) {
 @Composable
 private fun <T> ColumnScope.PickerWheel(
     rows: List<T>,
+    listState: LazyListState = rememberLazyListState(),
     key: (T) -> String,
     start: Int,
     goLabel: (T) -> String,
     onPick: (T) -> Unit,
     row: @Composable RowScope.(T) -> Unit,
 ) {
-    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val fling = rememberSnapFlingBehavior(listState, SnapPosition.Center)
     LaunchedEffect(rows) { listState.scrollToItem(start.coerceIn(0, (rows.size - 1).coerceAtLeast(0))) }

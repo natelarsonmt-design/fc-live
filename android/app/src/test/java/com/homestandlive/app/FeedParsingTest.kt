@@ -402,9 +402,10 @@ class FeedParsingTest {
     @Test fun everyConferenceIsComplete() {
         assertEquals(Conferences.all.map { it.id }, Edition.conferences.map { it.id })
         assertTrue(Edition.picksConference)
-        assertEquals("frontier", Conferences.all.first().id)
+        assertEquals("frontier", Edition.conference(null).id)
         assertEquals(20, Conferences.all.size)
-        assertEquals(Conferences.all.drop(2).map { it.shortName }.sorted(), Conferences.all.drop(2).map { it.shortName })
+        val wheel = Conferences.all.map { it.shortName }
+        assertEquals(wheel.sortedWith(String.CASE_INSENSITIVE_ORDER), wheel)
         val names = mutableMapOf<String, String>()
         for (c in Conferences.all) {
             val schools = SampleData.forConference(c).schools
@@ -680,6 +681,8 @@ class FeedParsingTest {
         // Arizona Christian plays Frontier football but belongs to the GSAC.
         assertEquals("gsac", SchoolDirectory.entry("acu")?.conference?.id)
         assertEquals("frontier", SchoolDirectory.entry("carroll")?.conference?.id)
+        assertEquals('C', SchoolDirectory.entry("carroll")?.initial)
+        assertTrue("every school files under a letter", all.all { it.initial in 'A'..'Z' })
     }
 
     @Test

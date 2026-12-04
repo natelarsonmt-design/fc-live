@@ -9,6 +9,10 @@ enum SchoolDirectory {
         let school: School
         let conference: Conference
         var id: String { school.id }
+        /// The letter it files under on the A–Z bar.
+        var initial: Character {
+            school.name.trimmingCharacters(in: .whitespaces).uppercased().first ?? "#"
+        }
     }
 
     static let all: [Entry] = build(Edition.conferences)

@@ -11,7 +11,10 @@ import com.homestandlive.app.model.School
  * Same as Shared/SchoolDirectory.swift.
  */
 object SchoolDirectory {
-    data class Entry(val school: School, val conference: Conference)
+    data class Entry(val school: School, val conference: Conference) {
+        /** The letter it files under on the A–Z bar. */
+        val initial: Char get() = school.name.trim().firstOrNull()?.uppercaseChar() ?: '#'
+    }
 
     val all: List<Entry> by lazy { build(Edition.conferences) }
 

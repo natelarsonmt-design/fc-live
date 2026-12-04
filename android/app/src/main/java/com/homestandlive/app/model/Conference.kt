@@ -468,8 +468,8 @@ object Conferences {
     val naia: List<Conference> = listOf(amc, aac, calpac, ccac, continental, crossroads, gpac, gsac, hbcuac, heart, kcac, midsouth, redriver, riverstates, sooner, ssac, sun, whac)
     // END NAIA
 
-    /** Every conference with live data, in wheel order: Frontier, then A–Z. */
-    val all = listOf(frontier, cascade) + naia
+    /** Every conference with live data, in wheel order: A–Z by short name. */
+    val all = (listOf(frontier, cascade) + naia).sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.shortName })
 
     fun byId(id: String?) = all.firstOrNull { it.id == id }
 }
@@ -493,5 +493,6 @@ object Edition {
     val picksConference: Boolean get() = conferences.size > 1
 
     /** The saved conference if this build still offers it, else the first. */
-    fun conference(id: String?): Conference = conferences.firstOrNull { it.id == id } ?: conferences.first()
+    fun conference(id: String?): Conference =
+        conferences.firstOrNull { it.id == id } ?: conferences.firstOrNull { it.id == Conferences.frontier.id } ?: conferences.first()
 }

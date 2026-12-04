@@ -466,8 +466,10 @@ enum Conferences {
     static let naia: [Conference] = [amc, aac, calpac, ccac, continental, crossroads, gpac, gsac, hbcuac, heart, kcac, midsouth, redriver, riverstates, sooner, ssac, sun, whac]
     // END NAIA
 
-    /// Every conference with live data, in wheel order: Frontier, then A–Z.
-    static let all: [Conference] = [frontier, cascade] + naia
+    /// Every conference with live data, in wheel order: A–Z by short name.
+    static let all: [Conference] = ([frontier, cascade] + naia).sorted {
+        $0.shortName.localizedCaseInsensitiveCompare($1.shortName) == .orderedAscending
+    }
 
     static func byID(_ id: String?) -> Conference? { all.first { $0.id == id } }
 
@@ -499,6 +501,6 @@ enum Edition {
 
     /// The saved conference if this build still offers it, else the first.
     static func conference(_ id: String?) -> Conference {
-        conferences.first { $0.id == id } ?? conferences[0]
+        conferences.first { $0.id == id } ?? conferences.first { $0.id == Conferences.frontier.id } ?? conferences[0]
     }
 }
