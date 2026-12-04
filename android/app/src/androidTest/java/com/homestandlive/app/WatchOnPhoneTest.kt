@@ -9,7 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -51,7 +51,7 @@ class WatchOnPhoneTest {
 
         val game = findGame(away = "MSU-Northern", home = "Carroll")
         assertNotNull("MSU-Northern at Carroll not found on Scores", game)
-        game!!.click()
+        device.click(game!!.centerX(), game.centerY())
         device.wait(Until.hasObject(By.text("MSUN at CARR")), 15_000)
         shot("2-game")
 
@@ -80,39 +80,52 @@ class WatchOnPhoneTest {
         val w = device.displayWidth
         val h = device.displayHeight
         repeat(25) {
-            device.findObject(By.text("Go to Frontier"))?.let { it.click(); device.waitForIdle(3_000); return }
+            boundsOf("Go to Frontier").firstOrNull()?.let {
+                device.click(it.centerX(), it.centerY()); device.waitForIdle(3_000); return
+            }
             if (device.hasObject(By.text("Scores"))) return
-            val frontier = device.findObject(By.text("Frontier Conference")) ?: device.findObject(By.text("Frontier"))
-            if (frontier != null) frontier.click()
+            val frontier = boundsOf("Frontier Conference").firstOrNull() ?: boundsOf("Frontier").firstOrNull()
+            if (frontier != null) device.click(frontier.centerX(), frontier.centerY())
             else device.swipe(w / 2, (h * 0.75).toInt(), w / 2, (h * 0.6).toInt(), 30)
             Thread.sleep(1_200)
         }
         throw AssertionError("Couldn't pick the Frontier")
     }
 
+    /** Where each match for [text] is right now. The scores refresh while
+     *  the test reads them, which turns found objects stale; read the
+     *  positions in one go and try again if that happens. */
+    private fun boundsOf(text: String): List<Rect> {
+        repeat(5) {
+            try {
+                return device.findObjects(By.text(text)).map { it.visibleBounds }
+            } catch (_: StaleObjectException) {
+                Thread.sleep(300)
+            }
+        }
+        return emptyList()
+    }
+
     private fun tap(text: String) {
-        val found = device.wait(Until.findObjects(By.text(text)), 15_000)
-        assertNotNull("\"$text\" not on screen", found?.firstOrNull())
+        device.wait(Until.hasObject(By.text(text)), 15_000)
         // The topmost match: filter pills and buttons sit above list rows.
-        found!!.minBy { it.visibleBounds.top }.click()
+        val at = boundsOf(text).minByOrNull { it.top }
+        assertNotNull("\"$text\" not on screen", at)
+        device.click(at!!.centerX(), at.centerY())
         device.waitForIdle(3_000)
         Thread.sleep(1_500)
     }
 
-    /** Scrolls Scores back in time to the game row: away name with the home
-     *  name just under it. */
-    private fun findGame(away: String, home: String): UiObject2? {
+    /** Scrolls Scores back in time to the game row (away name with the home
+     *  name just under it) and returns where it is. */
+    private fun findGame(away: String, home: String): Rect? {
         val w = device.displayWidth
         val h = device.displayHeight
         repeat(30) {
-            for (a in device.findObjects(By.text(away))) {
-                val top = a.visibleBounds.top
-                val under = device.findObjects(By.text(home)).any {
-                    val dy = it.visibleBounds.top - top
-                    dy in 1..(a.visibleBounds.height() * 3)
-                }
-                if (under) return a
-            }
+            val homes = boundsOf(home)
+            boundsOf(away).firstOrNull { a ->
+                homes.any { it.top - a.top in 1..(a.height() * 3) }
+            }?.let { return it }
             device.swipe(w / 2, (h * 0.38).toInt(), w / 2, (h * 0.62).toInt(), 25)
             Thread.sleep(800)
         }
