@@ -63,7 +63,7 @@ class WatchOnPhoneTest {
         var best = 0f
         for (i in 1..3) {
             val file = shot("3-watching-$i")
-            val box = device.findObject(By.clazz("android.webkit.WebView"))?.visibleBounds
+            val box = device.findObject(By.clazz("android.webkit.WebView"))?.visibleBounds ?: videoArea()
             val lit = box?.let { litShare(file, it) } ?: 0f
             Log.i(TAG, "look $i: video box $box, ${(lit * 100).toInt()}% of it lit")
             best = maxOf(best, lit)
@@ -117,6 +117,16 @@ class WatchOnPhoneTest {
             Thread.sleep(800)
         }
         return null
+    }
+
+    /** Where the player sits when the WebView isn't in the accessibility
+     *  tree: the 16:9 box under the page title (16dp side margins). */
+    private fun videoArea(): Rect? {
+        val title = device.findObject(By.text("MSUN at CARR"))?.visibleBounds ?: return null
+        val margin = (16 * instrumentation.targetContext.resources.displayMetrics.density).toInt()
+        val w = device.displayWidth - 2 * margin
+        val top = title.bottom + margin * 2
+        return Rect(margin, top, margin + w, top + w * 9 / 16)
     }
 
     private fun shot(name: String): File {
