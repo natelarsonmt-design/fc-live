@@ -138,7 +138,7 @@ object BoxscoreParser {
     private fun groups(text: String, pattern: String): List<List<String>> =
         re(pattern).findAll(text).map { it.groupValues.drop(1) }.toList()
 
-    /** A SIDEARM boxscore.aspx page or a PrestoSports /boxscores/*.xml page. */
+    /** A SIDEARM boxscore.aspx page or a PrestoSports /boxscores/ page. */
     fun parse(html: String): BoxScore? {
         val teams = parseTeams(html)
         val (headers, rows) = parseLineScore(html)
