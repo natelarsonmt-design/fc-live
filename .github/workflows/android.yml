@@ -46,7 +46,7 @@ jobs:
 
       - name: Build debug APK, store-equivalent staging APK and Play bundle
         working-directory: android
-        run: gradle --no-daemon assembleDebug assembleStaging bundleRelease
+        run: gradle --no-daemon assembleDebug assembleDebugAndroidTest assembleStaging bundleRelease
 
       - name: Test report
         if: failure()
@@ -60,6 +60,12 @@ jobs:
         with:
           name: HomestandLive-android-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload on-device test APK (Firebase Test Lab, with the debug APK)
+        uses: actions/upload-artifact@v4
+        with:
+          name: HomestandLive-android-test-apk
+          path: android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
       - name: Upload staging APK (the store build, test-signed, for checking)
         uses: actions/upload-artifact@v4
