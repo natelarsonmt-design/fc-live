@@ -1,6 +1,7 @@
 package com.homestandlive.app.data
 
 import com.homestandlive.app.model.Conference
+import com.homestandlive.app.model.Conferences
 import com.homestandlive.app.model.FeedPlatform
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.NewsItem
@@ -45,6 +46,26 @@ object Http {
             }.getOrNull()
         }
 }
+
+/** Where a redirecting link points, without following it (HEAD); null when
+ *  it doesn't redirect. */
+suspend fun Http.redirectTarget(url: String, headers: Map<String, String> = emptyMap()): String? =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = false
+            conn.requestMethod = "HEAD"
+            conn.connectTimeout = 8_000
+            conn.readTimeout = 8_000
+            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            try {
+                if (conn.responseCode !in 300..399) null
+                else conn.getHeaderField("Location")?.let { URL(URL(url), it).toString() }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
 
 // MARK: - Conference site endpoints (port of FCSportsAPI in DataService.swift).
 // SIDEARM sites share one set of feeds, so only the host changes; PrestoSports
@@ -129,6 +150,22 @@ object FCSportsAPI {
     fun boxScoreURL(game: Game): String? = listOfNotNull(game.statsURL, game.liveStatsURL).firstOrNull { url ->
         val host = runCatching { URI(url).host }.getOrNull()?.lowercase() ?: return@firstOrNull false
         url.contains("boxscore", ignoreCase = true) && host != "naiastats.prestosports.com"
+    }
+
+    /** boxScoreURL, or a PrestoSports conference "/links/..." game link that
+     *  redirects to a box score page (others lead to video or tickets). */
+    suspend fun resolveBoxScoreURL(game: Game): String? {
+        boxScoreURL(game)?.let { return it }
+        val link = listOfNotNull(game.statsURL, game.liveStatsURL).firstOrNull(::isPrestoGameLink) ?: return null
+        return Http.redirectTarget(link, mapOf("User-Agent" to USER_AGENT))
+            ?.takeIf { it.contains("/boxscores/") && runCatching { URI(it).host }.getOrNull() != "naiastats.prestosports.com" }
+    }
+
+    fun isPrestoGameLink(url: String): Boolean {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        return uri.path.orEmpty().startsWith("/links/") &&
+            Conferences.all.any { it.platform == FeedPlatform.PRESTO && host.endsWith(it.host) }
     }
 
     suspend fun fetchBoxScore(url: String): BoxScore? =

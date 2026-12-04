@@ -7,6 +7,7 @@ import com.homestandlive.app.data.FeedGame
 import com.homestandlive.app.data.FeedMapper
 import com.homestandlive.app.data.FeedParser
 import com.homestandlive.app.data.LiveStatsParser
+import com.homestandlive.app.data.parseJson
 import com.homestandlive.app.data.PrestoCalendar
 import com.homestandlive.app.data.RSSParser
 import com.homestandlive.app.data.SampleData
@@ -25,6 +26,7 @@ import com.homestandlive.app.model.GameStatus
 import com.homestandlive.app.model.GameTeamSide
 import com.homestandlive.app.model.School
 import com.homestandlive.app.model.Sport
+import com.homestandlive.app.model.StatLine
 import com.homestandlive.app.model.Spotlight
 import com.homestandlive.app.ui.youTubeVideoID
 import org.junit.Assert.assertEquals
@@ -203,6 +205,89 @@ class FeedParsingTest {
             lines.take(6).map { it.label })
         assertEquals("85", lines.first { it.label == "Points" }.away)
         assertEquals("68", lines.first { it.label == "Points" }.home)
+    }
+
+    @Test fun parsesPrestoFootballBoxScore() {
+        val box = BoxscoreParser.parse(fixture("presto-boxscore-fball.html"))!!
+        assertEquals(listOf("1", "2", "3", "4"), box.periodHeaders)
+        assertEquals(listOf("Dordt (IA)", "Northwestern"), box.lineRows.map { it.name })
+        assertEquals("66", box.lineRows[0].total)
+        val dordt = box.teams[0]
+        assertEquals(listOf("Passing", "Rushing", "Receiving", "Kicking", "Punting", "Kickoffs", "Kickoff Returns",
+            "Punt Returns", "Interception Returns", "Defense"), dordt.playerGroups.map { it.title })
+        val passing = dordt.playerGroups[0]
+        assertEquals(listOf("C-A", "YDS", "LG", "TD", "INT"), passing.columns)
+        assertEquals("Noah Strickfaden", passing.players[0].name)
+        assertEquals("13-21", passing.players[0].values["C-A"])
+        assertEquals("198", passing.players[0].values["YDS"])
+        // The defense table names each team in a header row inside one table.
+        val defense = dordt.playerGroups.last()
+        assertEquals(33, defense.players.size)
+        assertEquals("E3", defense.players[0].number)
+        assertEquals("80", defense.totals["Total"])
+        assertEquals(16, box.teams[1].playerGroups.first { it.title == "Defense" }.players.size)
+        assertEquals(listOf("NO", "LOST"), box.teams[1].playerGroups.first { it.title == "Fumbles" }.labels)
+        // Team tab from the page's team statistics table.
+        val lines = box.statLines("Dordt", "Northwestern")
+        assertEquals(StatLine("First Downs", "20", "25"), lines[0])
+        assertEquals("37:10", lines.first { it.label == "Time of Possession" }.home)
+    }
+
+    @Test fun parsesPrestoVolleyballBoxScore() {
+        val box = BoxscoreParser.parse(fixture("presto-boxscore-wvball.html"))!!
+        assertEquals(listOf("1", "2", "3", "4", "5"), box.periodHeaders)
+        assertEquals("3", box.lineRows[0].total)
+        val nwc = box.teams[0].playerGroups.single()
+        assertEquals("Players", nwc.title)
+        assertEquals(11, nwc.players.size)
+        assertEquals("01", nwc.players[0].number)
+        assertEquals("Madi Nemmers", nwc.players[0].name)
+        assertTrue(nwc.players[0].starter)
+        assertEquals("56", nwc.players[1].values["A"])
+        assertEquals("68", nwc.totals["K"])
+        assertEquals(StatLine("Kills", "68", "56"), box.statLines("Northwestern", "Dordt")[0])
+    }
+
+    @Test fun parsesPrestoSoccerBoxScore() {
+        val box = BoxscoreParser.parse(fixture("presto-boxscore-msoc.html"))!!
+        assertEquals(listOf("Players", "Goalkeeping"), box.teams[0].playerGroups.map { it.title })
+        assertEquals(18, box.teams[0].playerGroups[0].players.size)
+        val keeper = box.teams[0].playerGroups[1].players.single()
+        assertEquals("Edoardo Alessandrini (L, 10-4-3)", keeper.name)
+        assertEquals("7", keeper.values["SV"])
+        assertEquals(listOf(StatLine("Shots", "8", "12"), StatLine("Saves", "8", "6"),
+            StatLine("Corner Kicks", "3", "2"), StatLine("Fouls", "11", "8")), box.statLines("Northwestern", "Dordt"))
+    }
+
+    @Test fun parsesPrestoBaseballBoxScore() {
+        val box = BoxscoreParser.parse(fixture("presto-boxscore-bsb.html"))!!
+        assertEquals((1..9).map { it.toString() }, box.periodHeaders)
+        assertEquals("11", box.lineRows[0].total)
+        val doane = box.teams[0]
+        assertEquals(listOf("Batting", "Pitching"), doane.playerGroups.map { it.title })
+        val roth = doane.playerGroups[0].players[0]
+        assertEquals("2b", roth.number)
+        assertEquals("Carter Roth", roth.name)
+        assertEquals("2", roth.values["H"])
+        assertEquals("Gabe Rodriguez (W, 8-1)", doane.playerGroups[1].players[0].name)
+        assertEquals("5.1", doane.playerGroups[1].players[0].values["IP"])
+        assertEquals(20, box.teams[1].playerGroups[0].players.size)
+        // Batting totals, then the line score's errors.
+        val lines = box.statLines("Doane", "Briar Cliff")
+        assertEquals(StatLine("At Bats", "37", "33"), lines[0])
+        assertEquals(StatLine("Hits", "11", "9"), lines.first { it.label == "Hits" })
+        assertEquals(StatLine("Errors", "2", "1"), lines.last())
+    }
+
+    @Test fun liveStatsCarryOtherSportsPlayerGroups() {
+        val json = """{"Players":{"Title":"Batting","Key":{"Uni":"Uni","Name":"Name","AB":"AB","H":"H"},
+            "Values":[{"Uni":"7","Name":"JANE DOE","AB":"4","H":"2"},{"Uni":"","Name":"Team","AB":"30","H":"9"}]},
+            "Pitching":{"Title":"Pitching","Key":{"Uni":"Uni","Name":"Name","IP":"IP"},"Values":[{"Uni":"21","Name":"Ann Lee","IP":"7.0"}]}}"""
+        val groups = LiveStatsParser.playerGroups(parseJson(json))
+        assertEquals(listOf("Batting", "Pitching"), groups.map { it.title })
+        assertEquals(listOf("AB", "H"), groups[0].labels)
+        assertEquals("Jane Doe", groups[0].players.single().name)
+        assertEquals("2", groups[0].players.single().values["H"])
     }
 
     @Test fun boxScoreLinkSkipsChallengedHostsAndPicksBoxScores() {

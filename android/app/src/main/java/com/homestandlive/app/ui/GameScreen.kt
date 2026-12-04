@@ -103,7 +103,7 @@ private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onP
     // The game's box score page (SIDEARM or PrestoSports): once when final,
     // every minute while the game is on.
     LaunchedEffect(game.id) {
-        val url = FCSportsAPI.boxScoreURL(game) ?: return@LaunchedEffect
+        val url = FCSportsAPI.resolveBoxScoreURL(game) ?: return@LaunchedEffect
         while (true) {
             val status = state.current(game).status
             if (status == GameStatus.UPCOMING) break
@@ -147,7 +147,7 @@ private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onP
                 val playerTeams = (started?.boxScore(game.away.school.name, game.home.school.name)
                     ?.teams?.takeIf { it.size == 2 }
                     ?: box?.pair(game.away.school.name, game.home.school.name)?.toList())
-                    ?.takeIf { it.any { t -> t.players.isNotEmpty() } }
+                    ?.takeIf { it.any { t -> t.playerGroups.isNotEmpty() } }
                 if (lines.isNotEmpty() || playerTeams != null) StatsPanel(game, lines, playerTeams)
                 if (started != null) {
                     Leaders(game, started)
@@ -284,6 +284,7 @@ private fun StatsPanel(game: Game, lines: List<StatLine>, playerTeams: List<BoxS
     if (playerTeams == null) return TeamStats(game, lines)
     var showPlayers by rememberSaveable(game.id) { mutableStateOf(lines.isEmpty()) }
     var side by rememberSaveable(game.id) { mutableStateOf(0) }
+    var groupTitle by rememberSaveable(game.id) { mutableStateOf<String?>(null) }
     Panel(if (showPlayers) "Player Stats" else "Team Stats") {
         if (lines.isNotEmpty()) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -309,32 +310,66 @@ private fun StatsPanel(game: Game, lines: List<StatLine>, playerTeams: List<BoxS
                     ) { Text(school.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
-            PlayerTable(playerTeams[side])
+            // Sports with several player tables (football, baseball, soccer):
+            // pick one; both teams share the choice.
+            val titles = playerTeams.flatMap { t -> t.playerGroups.map { it.title } }.distinct()
+            val title = groupTitle?.takeIf { it in titles } ?: titles.firstOrNull()
+            if (titles.size > 1) GroupChips(titles, title) { groupTitle = it }
+            val group = playerTeams[side].playerGroups.firstOrNull { it.title == title }
+            if (group == null) {
+                Text("No ${title?.lowercase() ?: "player"} stats for ${sides[side].name}.", color = HS.textSecondary, fontSize = 13.sp)
+            } else {
+                PlayerTable(group)
+            }
         }
     }
 }
 
 private val PLAYER_ROW = 34.dp
 
-/** Names pinned on the left, the stat columns scroll sideways. Starters
- *  in bold, team totals last. */
 @Composable
-private fun PlayerTable(team: BoxScore.TeamTotals) {
-    if (team.players.isEmpty()) {
-        Text("No player stats for ${team.name}.", color = HS.textSecondary, fontSize = 13.sp)
-        return
+private fun GroupChips(titles: List<String>, selected: String?, onPick: (String) -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    ) {
+        titles.forEach { t ->
+            val on = t == selected
+            Text(
+                t,
+                color = if (on) Color.Black else Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (on) HS.gold else Color.White.copy(alpha = 0.08f))
+                    .clickable { onPick(t) }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+            )
+        }
     }
-    val columns = team.playerColumns
+}
+
+/** The number each sport's table is read by, in bold. */
+private val KEY_COLUMNS = listOf("PTS", "YDS", "Yds", "G", "K")
+
+/** Names pinned on the left, the stat columns scroll sideways. Starters
+ *  in bold, totals last. */
+@Composable
+private fun PlayerTable(group: BoxScore.PlayerGroup) {
+    val columns = group.columns
+    val players = group.players
+    val key = KEY_COLUMNS.firstOrNull { it in columns }
     Row {
         Column(Modifier.width(150.dp)) {
             Cell("Player", header = true, alignEnd = false)
-            team.players.forEach { p ->
+            players.forEach { p ->
                 Cell(
                     listOf(p.number, p.name).filter { it.isNotBlank() }.joinToString("  "),
                     bold = p.starter, alignEnd = false,
                 )
             }
-            Cell("Totals", bold = true, alignEnd = false)
+            if (group.totals.isNotEmpty()) Cell("Totals", bold = true, alignEnd = false)
         }
         val scroll = rememberScrollState()
         Row(
@@ -356,16 +391,21 @@ private fun PlayerTable(team: BoxScore.TeamTotals) {
                 .horizontalScroll(scroll)
         ) {
             columns.forEach { label ->
-                val wide = team.players.any { (it.values[label]?.length ?: 0) > 3 }
-                Column(Modifier.width(if (wide) 58.dp else 40.dp)) {
+                val longest = (players.map { it.values[label].orEmpty() } + group.totals[label].orEmpty() + BoxScore.shortLabel(label))
+                    .maxOf { it.length }
+                Column(Modifier.width(if (longest > 5) 70.dp else if (longest > 3) 58.dp else 40.dp)) {
                     Cell(BoxScore.shortLabel(label), header = true)
-                    team.players.forEach { p -> Cell(p.values[label].orEmpty(), bold = label == "PTS") }
-                    Cell(team.values[label].orEmpty(), bold = true)
+                    players.forEach { p -> Cell(p.values[label].orEmpty(), bold = label == key) }
+                    if (group.totals.isNotEmpty()) Cell(group.totals[label].orEmpty(), bold = true)
                 }
             }
         }
     }
-    Text("Starters in bold. Slide the numbers sideways for more.", color = HS.textSecondary, fontSize = 11.sp)
+    val hint = listOfNotNull(
+        "Starters in bold.".takeIf { players.any { it.starter } },
+        "Slide the numbers sideways for more.".takeIf { columns.size > 4 },
+    ).joinToString(" ")
+    if (hint.isNotEmpty()) Text(hint, color = HS.textSecondary, fontSize = 11.sp)
 }
 
 @Composable

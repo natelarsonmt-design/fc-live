@@ -41,6 +41,8 @@ data class LiveGameStats(
         /** Box-score lines from the feed's player group, SIDEARM column names. */
         val players: List<BoxScore.PlayerLine> = emptyList(),
         val playerLabels: List<String> = emptyList(),
+        /** Other sports' player tables (Passing, Rushing, ...; Batting, Pitching). */
+        val groups: List<BoxScore.PlayerGroup> = emptyList(),
     )
 
     data class Leader(val category: String, val player: String, val number: String?, val value: String)
@@ -112,8 +114,10 @@ data class LiveGameStats(
             BoxScore.LineRow(homeName, home.periodScores, home.score?.toString() ?: "–"),
         ),
         teams = listOf(away to awayName, home to homeName)
-            .filter { (side, _) -> side.players.isNotEmpty() }
-            .map { (side, name) -> BoxScore.TeamTotals(name, emptyList(), emptyMap(), null, side.players, side.playerLabels) },
+            .filter { (side, _) -> side.players.isNotEmpty() || side.groups.isNotEmpty() }
+            .map { (side, name) ->
+                BoxScore.TeamTotals(name, emptyList(), emptyMap(), null, side.players, side.playerLabels, side.groups)
+            },
     )
 
     /** Copies live score + clock onto a game so cards and the hero update. */
@@ -194,6 +198,7 @@ object LiveStatsParser {
                 leaders = list,
                 players = players,
                 playerLabels = playerLabels,
+                groups = playerGroups(stats[key]["PlayerGroups"]),
             )
         }
 
@@ -236,6 +241,38 @@ object LiveStatsParser {
 
     /** Basketball's "Players" group, in the SIDEARM box score's columns
      *  (other sports' groups aren't mapped yet). */
+    /** Live player tables for sports other than basketball, each with the
+     *  feed's own column labels. Group order: see groupRank. */
+    fun playerGroups(groups: JsonElement?): List<BoxScore.PlayerGroup> {
+        val all = groups.obj ?: return emptyList()
+        if (all["Players"]["Key"].obj?.containsKey("Fgam") == true) return emptyList()
+        return all.mapNotNull { (id, g) ->
+            val key = g["Key"].obj ?: return@mapNotNull null
+            val fields = key.keys.filter { it !in liveMeta }
+            if (fields.isEmpty()) return@mapNotNull null
+            val labels = fields.map { key[it].str?.trim()?.takeIf(String::isNotEmpty) ?: it }
+            val players = g["Values"].arr.orEmpty().mapNotNull { row ->
+                val name = row["Name"].str?.trim().orEmpty()
+                if (name.isEmpty() || name.lowercase() == "team") return@mapNotNull null
+                BoxScore.PlayerLine(
+                    row["Uni"].str.orEmpty().trim(), BoxScore.displayName(name), row["Position"].str?.trim() == "*",
+                    fields.indices.associate { i -> labels[i] to row[fields[i]].str.orEmpty().trim() },
+                )
+            }
+            if (players.isEmpty()) null else BoxScore.PlayerGroup(g["Title"].str?.trim() ?: id, labels.distinct(), players)
+        }.sortedBy { groupRank(it.title) }
+    }
+
+    private val liveMeta = setOf("Uni", "Name", "Position", "CurrentlyInGame", "PersonId", "Team")
+
+    /** Same order on every platform (the Apple decoder doesn't keep JSON order). */
+    private val groupOrder = listOf("passing", "rushing", "receiving", "tackling", "sacks", "pass defense",
+        "interceptions", "fumbles", "fumble returns", "field goals", "pats", "punting", "kickoffs", "kick returns",
+        "punt returns", "scoring", "other", "batting", "hitting", "pitching", "fielding", "players", "attack",
+        "serving", "blocking", "goalkeeping", "goalies")
+
+    fun groupRank(title: String): Int = groupOrder.indexOf(title.lowercase()).let { if (it < 0) groupOrder.size else it }
+
     fun players(groups: JsonElement?): Pair<List<String>, List<BoxScore.PlayerLine>> {
         val none = emptyList<String>() to emptyList<BoxScore.PlayerLine>()
         val all = groups.obj ?: return none

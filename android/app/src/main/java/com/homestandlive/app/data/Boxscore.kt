@@ -10,6 +10,9 @@ data class BoxScore(
     val periodHeaders: List<String>,
     val lineRows: List<LineRow>,
     val teams: List<TeamTotals>,
+    /** Away-vs-home rows printed on the page, visitor first (PrestoSports
+     *  "Team Statistics" tables); used when the teams have no totals row. */
+    val comparison: List<StatLine> = emptyList(),
 ) {
     data class TeamTotals(
         val name: String,
@@ -20,14 +23,28 @@ data class BoxScore(
         val players: List<PlayerLine> = emptyList(),
         /** The players' columns, page order (MIN, FG, 3PT, ..., PTS). */
         val playerLabels: List<String> = emptyList(),
+        /** Every player table, page order (Passing, Rushing, ...; Batting,
+         *  Pitching; Players and Goalkeeping). Empty: one group from players. */
+        val groups: List<PlayerGroup> = emptyList(),
     ) {
         /** Players-tab columns: basketball's key numbers first. */
-        val playerColumns: List<String>
-            get() {
-                if ("FG" !in playerLabels) return playerLabels
-                val order = listOf("MIN", "PTS", "REB", "A", "FG", "3PT", "FT", "ORB-DRB", "STL", "BLK", "TO", "PF")
-                return playerLabels.sortedBy { order.indexOf(it).let { i -> if (i < 0) order.size else i } }
+        val playerColumns: List<String> get() = columnOrder(playerLabels)
+
+        /** The Players tab's tables for this team. */
+        val playerGroups: List<PlayerGroup>
+            get() = groups.ifEmpty {
+                if (players.isEmpty()) emptyList() else listOf(PlayerGroup("Players", playerLabels, players, values))
             }
+    }
+
+    /** One player table: a title, its columns and each player's line. */
+    data class PlayerGroup(
+        val title: String,
+        val labels: List<String>,
+        val players: List<PlayerLine>,
+        val totals: Map<String, String> = emptyMap(),
+    ) {
+        val columns: List<String> get() = columnOrder(labels)
     }
 
     data class PlayerLine(val number: String, val name: String, val starter: Boolean, val values: Map<String, String>)
@@ -53,15 +70,25 @@ data class BoxScore(
     }
 
     fun statLines(awayName: String, homeName: String): List<StatLine> {
-        val (away, home) = pair(awayName, homeName) ?: return emptyList()
-        return away.labels.mapNotNull { label ->
+        val (away, home) = pair(awayName, homeName) ?: return comparison
+        val totals = away.labels.mapNotNull { label ->
             val a = away.values[label] ?: return@mapNotNull null
             val h = home.values[label] ?: return@mapNotNull null
             StatLine(prettyLabel(label), a, h)
         }
+        if (totals.isNotEmpty()) return totals
+        val swapped = teams.size == 2 && away === teams[1]
+        return if (swapped) comparison.map { StatLine(it.label, it.home, it.away) } else comparison
     }
 
     companion object {
+        /** Basketball's key numbers first; other sports keep the page order. */
+        fun columnOrder(labels: List<String>): List<String> {
+            if ("FG" !in labels) return labels
+            val order = listOf("MIN", "PTS", "REB", "A", "FG", "3PT", "FT", "ORB-DRB", "STL", "BLK", "TO", "PF")
+            return labels.sortedBy { order.indexOf(it).let { i -> if (i < 0) order.size else i } }
+        }
+
         /** PrestoSports and live-stats column names → the SIDEARM box score's,
          *  so every game's tabs read the same. */
         private val sidearmNames = mapOf(
@@ -117,6 +144,12 @@ data class BoxScore(
             "BLK" -> "Blocks"
             "PF" -> "Fouls"
             "PTS" -> "Points"
+            "AB" -> "At Bats"
+            "R" -> "Runs"
+            "H" -> "Hits"
+            "BB" -> "Walks"
+            "SO" -> "Strikeouts"
+            "LOB" -> "Left on Base"
             "K" -> "Kills"
             "E" -> "Errors"
             "TA" -> "Attempts"
@@ -143,77 +176,69 @@ object BoxscoreParser {
         val teams = parseTeams(html)
         val (headers, rows) = parseLineScore(html)
         if (teams.isEmpty() && rows.isEmpty()) return parsePresto(html)
-        return BoxScore(headers, rows, teams)
+        return BoxScore(headers, rows, categoryGroups(html, teams))
     }
 
-    // MARK: PrestoSports
-    //
-    // Line score: a table whose header cells are class="col-head score".
-    // Each team: a table captioned <span class="team-name">, a "Player" column,
-    // rows "3 - Lake McIntosh" under STARTERS / RESERVES group heads and a
-    // <tr class="totals"> row. The page repeats each table further down.
+    /** Tables captioned "<Team> - <Category>" (Passing, Rushing, Batting,
+     *  Pitching, ...) become extra player groups for that team. */
+    private val notCategories = listOf("team statistics", "box score", "play by play", "scoring", "summary", "score by")
 
-    fun parsePresto(html: String): BoxScore? {
-        val tables = re("<table[^>]*>(.*?)</table>").findAll(html).map { it.groupValues[1] }.toList()
-        var headers = emptyList<String>()
-        var rows = emptyList<BoxScore.LineRow>()
-        tables.firstOrNull { it.contains("col-head score") }?.let { table ->
-            headers = groups(table, "<th[^>]*class=\"col-head score\"[^>]*>(.*?)</th>").map { stripTags(it[0]) }
-            rows = table.split("<tr").mapNotNull { chunk ->
-                val name = firstGroup(chunk, "scope=\"row\"[^>]*>(.*?)</th>")?.let(::stripTags)
-                if (name.isNullOrEmpty()) return@mapNotNull null
-                val periods = groups(chunk, "<td class=\"score\"[^>]*>(.*?)</td>").map { stripTags(it[0]) }
-                val total = firstGroup(chunk, "<td class=\"score total\"[^>]*>(.*?)</td>")?.let(::stripTags).orEmpty()
-                if (total.isEmpty() && periods.isEmpty()) null else BoxScore.LineRow(name, periods, total)
-            }
+    private fun categoryGroups(html: String, teams: List<BoxScore.TeamTotals>): List<BoxScore.TeamTotals> {
+        val captions = re("<caption[^>]*>\\s*([^<]+?)\\s+-\\s+([^<]+?)\\s*</caption>(.*?)</table>").findAll(html)
+        val extra = LinkedHashMap<String, MutableList<BoxScore.PlayerGroup>>()
+        for (m in captions) {
+            val team = stripTags(m.groupValues[1])
+            val title = stripTags(m.groupValues[2])
+            if (team.lowercase().startsWith("play by play") || notCategories.any { title.lowercase().contains(it) }) continue
+            val group = categoryGroup(title, m.groupValues[3]) ?: continue
+            val list = extra.getOrPut(team) { mutableListOf() }
+            if (list.none { it.title == group.title }) list.add(group)
         }
-
-        val teams = mutableListOf<BoxScore.TeamTotals>()
-        for (table in tables) {
-            val name = firstGroup(table, "class=\"team-name\"[^>]*>(.*?)</span>")?.let(::stripTags) ?: continue
-            if (teams.any { it.name == name }) continue
-            prestoTeam(name, table)?.let(teams::add)
-        }
-        if (teams.isEmpty() && rows.isEmpty()) return null
-        return BoxScore(headers, rows, teams)
+        if (extra.isEmpty()) return teams
+        val out = teams.map { t ->
+            val more = extra.remove(t.name) ?: return@map t
+            t.copy(groups = t.playerGroups + more)
+        }.toMutableList()
+        extra.forEach { (name, groups) -> out.add(BoxScore.TeamTotals(name, emptyList(), emptyMap(), null, groups = groups)) }
+        return out
     }
 
-    private fun prestoTeam(name: String, table: String): BoxScore.TeamTotals? {
-        val thead = firstGroup(table, "<thead>(.*?)</thead>") ?: return null
-        val heads = groups(thead, "<th[^>]*>(.*?)</th>").map { stripTags(it[0]) }
-        if (heads.firstOrNull()?.lowercase() != "player") return null
+    private fun categoryGroup(title: String, table: String): BoxScore.PlayerGroup? {
+        val heads = firstGroup(table, "<thead>(.*?)</thead>")?.let { thead ->
+            groups(thead, "<th[^>]*>(.*?)</th>").map { stripTags(it[0]) }
+        } ?: return null
+        if (heads.size < 2) return null
         val columns = heads.drop(1)
-        var starter = false
-        var totals: List<Pair<String, String>>? = null
-        var playerLabels = emptyList<String>()
         val players = mutableListOf<BoxScore.PlayerLine>()
-        for (row in table.substringAfter("</thead>").split("<tr")) {
-            val cells = groups(row, "<td[^>]*>(.*?)</td>").map { stripTags(it[0]) }
-            if (row.contains("group-head")) {
-                val head = stripTags(firstGroup(row, "<th[^>]*>(.*?)</th>").orEmpty()).lowercase()
-                starter = head.startsWith("starter")
-                continue
+        val labels = mutableListOf<String>()
+        val body = firstGroup(table, "<tbody>(.*?)</tbody>") ?: table
+        for (row in body.split("<tr").drop(1)) {
+            val rawName = firstGroup(row, "<th[^>]*>(.*?)</th>") ?: firstGroup(row, "<td[^>]*>(.*?)</td>") ?: continue
+            val number = firstGroup(rawName, "<span[^>]*>(.*?)</span>")?.let(::stripTags)?.trimEnd('-', ' ').orEmpty()
+            val name = stripTags(rawName.replace(re("<span[^>]*>.*?</span>"), ""))
+            if (name.isEmpty() || name.lowercase() in setOf("team", "totals", "total")) continue
+            val cells = groups(row, "<td([^>]*)>(.*?)</td>")
+            val byLabel = cells.mapNotNull { c ->
+                firstGroup(c[0], "data-label=\"([^\"]+)\"")?.let { stripTags(it) to stripTags(c[1]) }
             }
-            if (row.startsWith(" class=\"totals\"")) {
-                if (totals == null) totals = BoxScore.sidearmColumns(columns.zip(cells))
-                continue
+            val values = byLabel.ifEmpty {
+                // No data-label: the cells after the name line up with the headings.
+                val tds = if (row.contains("<th")) cells else cells.drop(1)
+                columns.zip(tds.map { stripTags(it[1]) })
             }
-            val rawName = firstGroup(row, "scope=\"row\"[^>]*>(.*?)</th>") ?: continue
-            val number = firstGroup(rawName, "<span class=\"uniform\"[^>]*>(.*?)</span>")
-                ?.let(::stripTags)?.trimEnd('-', ' ').orEmpty()
-            val player = stripTags(rawName.replace(re("<span class=\"uniform\"[^>]*>.*?</span>"), ""))
-            if (player.isEmpty() || number.uppercase() == "TM" || player.lowercase() == "team") continue
-            val line = BoxScore.sidearmColumns(columns.zip(cells))
-            if (playerLabels.isEmpty()) playerLabels = line.map { it.first }
-            players.add(BoxScore.PlayerLine(number, BoxScore.displayName(player), starter, line.toMap()))
+            if (values.isEmpty()) continue
+            values.forEach { if (it.first !in labels) labels.add(it.first) }
+            players.add(BoxScore.PlayerLine(number, BoxScore.displayName(name), false, values.toMap()))
         }
-        val teamLine = totals.orEmpty().filter { it.second.isNotEmpty() && it.first.uppercase() !in skippedLabels }
-        if (teamLine.isEmpty() && players.isEmpty()) return null
-        val top = players.maxByOrNull { it.values["PTS"]?.toIntOrNull() ?: -1 }
-            ?.takeIf { (it.values["PTS"]?.toIntOrNull() ?: 0) > 0 }
-            ?.let { p -> "${p.name} — ${p.values["PTS"]} PTS" + (p.values["REB"]?.takeIf { it.isNotEmpty() }?.let { ", $it REB" } ?: "") }
-        return BoxScore.TeamTotals(name, teamLine.map { it.first }, teamLine.toMap(), top, players, playerLabels)
+        if (players.isEmpty()) return null
+        val totals = firstGroup(table, "<tfoot>(.*?)</tfoot>")?.let { foot ->
+            groups(foot, "data-label=\"([^\"]+)\"[^>]*>(.*?)</td>").associate { stripTags(it[0]) to stripTags(it[1]) }
+        }.orEmpty()
+        return BoxScore.PlayerGroup(title, labels, players, totals)
     }
+
+    /** PrestoSports pages: see PrestoBoxscoreParser. */
+    fun parsePresto(html: String): BoxScore? = PrestoBoxscoreParser.parse(html)
 
     private fun parseTeams(html: String): List<BoxScore.TeamTotals> {
         val captions = re("<caption[^>]*>\\s*([^<]*?)\\s*-\\s*Team Statistics\\s*</caption>").findAll(html).toList()
