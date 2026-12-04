@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,6 +30,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,7 +83,17 @@ fun HomeScreen(
             colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = HS.background),
         )
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+            // When the first games replace the "Loading…" card, start at the
+            // top (the list would otherwise keep its old position mid-page).
+            val listState = rememberLazyListState()
+            val hasGames = state.games.isNotEmpty()
+            var hadGames by rememberSaveable { mutableStateOf(hasGames) }
+            LaunchedEffect(hasGames) {
+                if (hasGames && !hadGames) listState.scrollToItem(0)
+                hadGames = hasGames
+            }
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(26.dp),
                 contentPadding = PaddingValues(vertical = 12.dp),
                 modifier = Modifier.fillMaxSize(),

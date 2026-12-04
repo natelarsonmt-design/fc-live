@@ -14,5 +14,8 @@ class_name = "CalendarRelay"
 tag = "v1"
 new_sqlite_classes = ["CalendarRelay"]
 
+# Off: the relay keeps no request logs, as the privacy policy says
+# (homestandlive.com/privacy.html). Use `npx wrangler tail` to watch live
+# requests while debugging; nothing is stored.
 [observability]
-enabled = true
+enabled = false

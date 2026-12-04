@@ -57,7 +57,7 @@
     </header>
 
     <article class="panel">
-      <p><strong>Effective December 3, 2026.</strong> This policy covers the
+      <p><strong>Effective December 4, 2026.</strong> This policy covers the
       HomestandLIVE app (iPhone, iPad, Android and TV devices) and this website, homestandlive.com.</p>
 
       <h2>What we collect</h2>
@@ -76,6 +76,10 @@
       <p>To show games, scores, stats, standings and news, the app requests
       public information directly from the sources that publish it:</p>
       <ul>
+        <li>our schedule server, which collects each conference's public
+        schedule once a minute and hands the same copy to every app, so the
+        conference's website isn't asked again by every phone. It runs on
+        Cloudflare and keeps no record of who asked;</li>
         <li>conference and school athletics websites;</li>
         <li>SIDEARM Stats, which hosts live game statistics for many schools;</li>
         <li>a small settings file we publish on GitHub that lists video stream links.</li>

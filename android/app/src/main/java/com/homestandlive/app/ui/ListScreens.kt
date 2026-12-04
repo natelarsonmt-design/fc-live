@@ -211,16 +211,24 @@ private fun StandingsTableView(table: StandingsTable, favorites: Set<String>) {
                     ) {
                         SchoolBadge(row.school, 30.dp)
                         row.rank?.let { Text("#$it", color = HS.gold, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-                        Text(
-                            row.school.name + if (row.clinched) " ✻" else "",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (row.school.id in favorites) Icon(Icons.Filled.Star, "Favorite", tint = HS.gold, modifier = Modifier.size(12.dp))
-                        Spacer(Modifier.weight(1f))
+                        // Name (and star) take all the room left before the
+                        // record columns; they used to split it with a spacer
+                        // and got cut off at half width.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                row.school.name + if (row.clinched) " ✻" else "",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (row.school.id in favorites) Icon(Icons.Filled.Star, "Favorite", tint = HS.gold, modifier = Modifier.size(12.dp))
+                        }
                         Text(row.conferenceRecord, Modifier.width(52.dp), fontSize = 15.sp, textAlign = TextAlign.End)
                         Text(row.overallRecord, Modifier.width(66.dp), fontSize = 15.sp, textAlign = TextAlign.End)
                     }
