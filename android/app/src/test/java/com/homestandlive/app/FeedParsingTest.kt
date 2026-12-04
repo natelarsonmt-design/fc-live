@@ -488,7 +488,8 @@ class FeedParsingTest {
     }
 
     @Test fun sunAndRiverStatesCalendarsMapTheirOwnSportCodes() {
-        val now = Instant.parse("2026-12-03T20:00:00Z")
+        // Before the Nov 28 football playoff, which the feed never scored.
+        val now = Instant.parse("2026-11-27T20:00:00Z")
         val sun = FeedMapper.mapCatalog(FeedParser.parse(fixture("sun-calendar.json")),
             SampleData.forConference(Conferences.sun).schools, now, Conferences.sun)
         assertTrue(sun.games.map { it.sport }.toSet()

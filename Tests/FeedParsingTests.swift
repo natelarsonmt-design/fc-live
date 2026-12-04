@@ -769,7 +769,8 @@ final class FeedParsingTests: XCTestCase {
     }
 
     func testSunAndRiverStatesCalendarsMapTheirOwnSportCodes() throws {
-        let now = ISO8601DateFormatter().date(from: "2026-12-03T20:00:00Z")!
+        // Before the Nov 28 football playoff, which the feed never scored.
+        let now = ISO8601DateFormatter().date(from: "2026-11-27T20:00:00Z")!
         let sunFeed = try JSONDecoder().decode([FeedGame].self, from: fixture("sun-calendar", "json"))
         let sun = FeedMapper.mapCatalog(sunFeed, base: SampleData.set(for: Conferences.sun).schools,
                                         now: now, conference: Conferences.sun)
