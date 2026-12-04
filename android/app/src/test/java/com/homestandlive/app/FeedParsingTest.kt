@@ -137,6 +137,21 @@ class FeedParsingTest {
         val points = box.statLines("Valley City State", "Mayville State").first { it.label == "Points" }
         assertEquals("69", points.away)
         assertEquals("58", points.home)
+
+        // Players tab: 13 players (the "TM Team" row isn't one), starters first.
+        val vcsu = box.team("Valley City State")!!
+        assertEquals(13, vcsu.players.size)
+        assertEquals(5, vcsu.players.count { it.starter })
+        val liz = vcsu.players[0]
+        assertEquals("11", liz.number)
+        assertEquals("Liz Lukken", liz.name)
+        assertEquals("23", liz.values["PTS"])
+        assertEquals("34", liz.values["MIN"])
+        assertEquals("7-11", liz.values["FG"])
+        assertFalse(vcsu.players.any { it.name == "Team" })
+        assertEquals(listOf("MIN", "PTS", "REB", "A", "FG", "3PT", "FT"), vcsu.playerColumns.take(7))
+        assertFalse("GS" in vcsu.playerLabels)
+        assertTrue(box.team("Mayville State")!!.players.isNotEmpty())
     }
 
     @Test fun streamMapAppliesSchoolAndGameOverrides() {

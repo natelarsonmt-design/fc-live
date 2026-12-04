@@ -24,6 +24,8 @@ struct GamePage: View {
     @State private var playing = false
     @State private var box: BoxScore?
     @State private var live: LiveGameStats?
+    @State private var showPlayers = false
+    @State private var playerSide = 0
 
     private static let livePollSeconds: Double = 20
 
@@ -205,7 +207,9 @@ struct GamePage: View {
             lineScore(box)
         }
         let lines = statLines
-        if !lines.isEmpty {
+        if let teams = playerTeams {
+            statsPanel(lines, teams)
+        } else if !lines.isEmpty {
             teamStats(lines)
         }
         if let liveStarted {
@@ -238,8 +242,97 @@ struct GamePage: View {
         }
     }
 
+    /// Box score player lines for both teams (finished SIDEARM games).
+    private var playerTeams: [BoxScore.TeamTotals]? {
+        guard let box,
+              let away = box.team(matching: game.away.school.name),
+              let home = box.team(matching: game.home.school.name),
+              away.name != home.name,
+              !(away.players.isEmpty && home.players.isEmpty)
+        else { return nil }
+        return [away, home]
+    }
+
+    /// Team totals side by side, and each player's line, one team at a time.
+    private func statsPanel(_ lines: [StatLine], _ teams: [BoxScore.TeamTotals]) -> some View {
+        let players = showPlayers || lines.isEmpty
+        return Panel(players ? "Player Stats" : "Team Stats") {
+            if !lines.isEmpty {
+                Picker("Stats", selection: $showPlayers) {
+                    Text("Team").tag(false)
+                    Text("Players").tag(true)
+                }
+                .pickerStyle(.segmented)
+            }
+            if players {
+                Picker("Team", selection: $playerSide) {
+                    Text(game.away.school.name).tag(0)
+                    Text(game.home.school.name).tag(1)
+                }
+                .pickerStyle(.segmented)
+                playerTable(teams[min(max(playerSide, 0), 1)])
+            } else {
+                teamStatRows(lines)
+            }
+        }
+    }
+
+    /// Names pinned on the left, the stat columns scroll sideways. Starters
+    /// in bold, team totals last.
+    @ViewBuilder
+    private func playerTable(_ team: BoxScore.TeamTotals) -> some View {
+        if team.players.isEmpty {
+            Text("No player stats for \(team.name).")
+                .font(.footnote)
+                .foregroundStyle(FCTheme.textSecondary)
+        } else {
+            HStack(alignment: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    playerCell("Player", header: true, leading: true)
+                    ForEach(team.players) { p in
+                        playerCell([p.number, p.name].filter { !$0.isEmpty }.joined(separator: "  "),
+                                   bold: p.starter, leading: true)
+                    }
+                    playerCell("Totals", bold: true, leading: true)
+                }
+                .frame(width: 150)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(team.playerColumns, id: \.self) { label in
+                            let wide = team.players.contains { ($0.values[label]?.count ?? 0) > 3 }
+                            VStack(spacing: 0) {
+                                playerCell(BoxScore.shortLabel(label), header: true)
+                                ForEach(team.players) { p in
+                                    playerCell(p.values[label] ?? "", bold: label == "PTS")
+                                }
+                                playerCell(team.values[label] ?? "", bold: true)
+                            }
+                            .frame(width: wide ? 58 : 40)
+                        }
+                    }
+                }
+            }
+            Text("Starters in bold. Slide the numbers sideways for more.")
+                .font(.caption2)
+                .foregroundStyle(FCTheme.textSecondary)
+        }
+    }
+
+    private func playerCell(_ text: String, header: Bool = false, bold: Bool = false, leading: Bool = false) -> some View {
+        Text(text)
+            .font(header ? .caption.weight(.bold) : .subheadline.weight(bold ? .bold : .regular).monospacedDigit())
+            .foregroundStyle(header ? FCTheme.textSecondary : Color.white)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
+            .frame(height: 30)
+    }
+
     private func teamStats(_ lines: [StatLine]) -> some View {
-        Panel("Team Stats") {
+        Panel("Team Stats") { teamStatRows(lines) }
+    }
+
+    @ViewBuilder
+    private func teamStatRows(_ lines: [StatLine]) -> some View {
             HStack {
                 Text(game.away.school.abbreviation)
                 Spacer()
@@ -260,7 +353,6 @@ struct GamePage: View {
                 }
                 .font(.subheadline.weight(.semibold).monospacedDigit())
             }
-        }
     }
 
     private func leaders(_ s: LiveGameStats) -> some View {

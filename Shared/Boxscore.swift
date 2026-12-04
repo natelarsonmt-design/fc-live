@@ -13,6 +13,37 @@ struct BoxScore: Hashable {
         var labels: [String]              // encounter order
         var values: [String: String]      // data-label → value
         var topScorer: String?            // "Liz Lukken — 23 PTS, 3 REB"
+        /// Each player's line, page order (starters first).
+        var players: [PlayerLine] = []
+        /// The players' columns, page order (MIN, FG, 3PT, …, PTS).
+        var playerLabels: [String] = []
+
+        /// Players-tab columns: basketball's key numbers first.
+        var playerColumns: [String] {
+            guard playerLabels.contains("FG") else { return playerLabels }
+            let order = ["MIN", "PTS", "REB", "A", "FG", "3PT", "FT", "ORB-DRB", "STL", "BLK", "TO", "PF"]
+            func rank(_ label: String) -> Int { order.firstIndex(of: label) ?? order.count }
+            return playerLabels.enumerated()
+                .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+                .map(\.element)
+        }
+    }
+
+    struct PlayerLine: Hashable, Identifiable {
+        var number: String
+        var name: String
+        var starter: Bool
+        var values: [String: String]
+        var id: String { number + name }
+    }
+
+    /// Column heading on the Players tab.
+    static func shortLabel(_ raw: String) -> String {
+        switch raw.uppercased() {
+        case "A": return "AST"
+        case "ORB-DRB": return "O-D"
+        default: return raw
+        }
     }
 
     struct LineRow: Hashable {
@@ -107,11 +138,14 @@ enum BoxscoreParser {
             }
             guard !labels.isEmpty else { continue }
 
+            let (playerLabels, players) = players(in: section)
             teams.append(BoxScore.TeamTotals(
                 name: name,
                 labels: labels,
                 values: values,
-                topScorer: topScorer(in: section)
+                topScorer: topScorer(in: section),
+                players: players,
+                playerLabels: playerLabels
             ))
         }
         return teams
@@ -125,6 +159,35 @@ enum BoxscoreParser {
         let cells = groups(in: firstRow, pattern: "data-label=\"([^\"]+)\"[^>]*>(.*?)</td>")
         let pairs = cells.map { (stripTags($0[0]), stripTags($0[1])) }.filter { !$0.1.isEmpty }
         return pairs.isEmpty ? nil : pairs
+    }
+
+    /// Player rows of a team's table: only tables with a "Player" column
+    /// (football's team table lists stat categories as rows instead).
+    private static func players(in section: String) -> ([String], [BoxScore.PlayerLine]) {
+        guard let thead = firstGroup(in: section, pattern: "<thead>(.*?)</thead>"),
+              firstGroup(in: thead, pattern: ">\\s*(Player)\\s*</th>") != nil,
+              let tbody = firstGroup(in: section, pattern: "<tbody>(.*?)(</tbody>|<tfoot>)")
+        else { return ([], []) }
+        var labels: [String] = []
+        var players: [BoxScore.PlayerLine] = []
+        for row in tbody.components(separatedBy: "<tr") {
+            guard let rawName = firstGroup(in: row, pattern: "scope=\"row\"[^>]*>(.*?)</th>") else { continue }
+            let number = firstGroup(in: rawName, pattern: "<span[^>]*>(.*?)</span>").map(stripTags) ?? ""
+            let name = stripTags(rawName.replacingOccurrences(
+                of: "<span[^>]*>.*?</span>", with: "", options: .regularExpression))
+            guard !name.isEmpty, name.lowercased() != "team", name.lowercased() != "totals" else { continue }
+            var values: [String: String] = [:]
+            for cell in groups(in: row, pattern: "data-label=\"([^\"]+)\"[^>]*>(.*?)</td>") {
+                let label = stripTags(cell[0])
+                guard label.uppercased() != "GS", label != "##" else { continue }
+                values[label] = stripTags(cell[1])
+                if !labels.contains(label) { labels.append(label) }
+            }
+            guard !values.isEmpty else { continue }
+            let starter = firstGroup(in: row, pattern: "<td[^>]*>\\s*(\\*)\\s*</td>") != nil
+            players.append(BoxScore.PlayerLine(number: number, name: name, starter: starter, values: values))
+        }
+        return (labels, players)
     }
 
     private static func topScorer(in section: String) -> String? {

@@ -125,6 +125,24 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertEqual(mayville.values["PTS"], "58")
     }
 
+    func testBoxScorePlayers() throws {
+        let box = try loadBoxScore()
+        let vcsu = try XCTUnwrap(box.team(matching: "Valley City State"))
+        // 13 players (the "TM Team" row isn't one), starters first.
+        XCTAssertEqual(vcsu.players.count, 13)
+        XCTAssertEqual(vcsu.players.filter(\.starter).count, 5)
+        let liz = try XCTUnwrap(vcsu.players.first)
+        XCTAssertEqual(liz.number, "11")
+        XCTAssertEqual(liz.name, "Liz Lukken")
+        XCTAssertEqual(liz.values["PTS"], "23")
+        XCTAssertEqual(liz.values["MIN"], "34")
+        XCTAssertEqual(liz.values["FG"], "7-11")
+        XCTAssertFalse(vcsu.players.contains { $0.name == "Team" })
+        XCTAssertEqual(Array(vcsu.playerColumns.prefix(7)), ["MIN", "PTS", "REB", "A", "FG", "3PT", "FT"])
+        XCTAssertFalse(vcsu.playerLabels.contains("GS"))
+        XCTAssertFalse(try XCTUnwrap(box.team(matching: "Mayville State")).players.isEmpty)
+    }
+
     func testBoxScoreTopScorers() throws {
         let box = try loadBoxScore()
         XCTAssertEqual(box.teams[0].topScorer, "Liz Lukken — 23 PTS, 3 REB")

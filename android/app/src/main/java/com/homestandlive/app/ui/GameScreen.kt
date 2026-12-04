@@ -6,11 +6,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -135,7 +138,11 @@ private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onP
                     box?.lineRows?.isNotEmpty() == true -> LineScore(box!!)
                 }
                 val lines = statLines(game, started, box, state.usingLiveData)
-                if (lines.isNotEmpty()) TeamStats(game, lines)
+                // Box score player lines for both teams (finished SIDEARM games).
+                val playerTeams = box?.let { b ->
+                    listOfNotNull(b.team(game.away.school.name), b.team(game.home.school.name))
+                }?.takeIf { it.size == 2 && it[0] !== it[1] && it.any { t -> t.players.isNotEmpty() } }
+                if (lines.isNotEmpty() || playerTeams != null) StatsPanel(game, lines, playerTeams)
                 if (started != null) {
                     Leaders(game, started)
                     if (started.recentPlays.isNotEmpty()) RecentPlays(started)
@@ -264,9 +271,104 @@ private fun LineScore(b: BoxScore) {
     }
 }
 
+/** Team totals side by side, and (when the box score has them) each
+ *  player's line, one team at a time. */
+@Composable
+private fun StatsPanel(game: Game, lines: List<StatLine>, playerTeams: List<BoxScore.TeamTotals>?) {
+    if (playerTeams == null) return TeamStats(game, lines)
+    var showPlayers by rememberSaveable(game.id) { mutableStateOf(lines.isEmpty()) }
+    var side by rememberSaveable(game.id) { mutableStateOf(0) }
+    Panel(if (showPlayers) "Player Stats" else "Team Stats") {
+        if (lines.isNotEmpty()) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf("Team", "Players").forEachIndexed { i, label ->
+                    SegmentedButton(
+                        selected = showPlayers == (i == 1),
+                        onClick = { showPlayers = i == 1 },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    ) { Text(label, fontSize = 13.sp) }
+                }
+            }
+        }
+        if (!showPlayers) {
+            TeamStatRows(game, lines)
+        } else {
+            val sides = listOf(game.away.school, game.home.school)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                sides.forEachIndexed { i, school ->
+                    SegmentedButton(
+                        selected = side == i,
+                        onClick = { side = i },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    ) { Text(school.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+            PlayerTable(playerTeams[side])
+        }
+    }
+}
+
+private val PLAYER_ROW = 34.dp
+
+/** Names pinned on the left, the stat columns scroll sideways. Starters
+ *  in bold, team totals last. */
+@Composable
+private fun PlayerTable(team: BoxScore.TeamTotals) {
+    if (team.players.isEmpty()) {
+        Text("No player stats for ${team.name}.", color = HS.textSecondary, fontSize = 13.sp)
+        return
+    }
+    val columns = team.playerColumns
+    Row {
+        Column(Modifier.width(150.dp)) {
+            Cell("Player", header = true, alignEnd = false)
+            team.players.forEach { p ->
+                Cell(
+                    listOf(p.number, p.name).filter { it.isNotBlank() }.joinToString("  "),
+                    bold = p.starter, alignEnd = false,
+                )
+            }
+            Cell("Totals", bold = true, alignEnd = false)
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            columns.forEach { label ->
+                val wide = team.players.any { (it.values[label]?.length ?: 0) > 3 }
+                Column(Modifier.width(if (wide) 58.dp else 40.dp)) {
+                    Cell(BoxScore.shortLabel(label), header = true)
+                    team.players.forEach { p -> Cell(p.values[label].orEmpty(), bold = label == "PTS") }
+                    Cell(team.values[label].orEmpty(), bold = true)
+                }
+            }
+        }
+    }
+    Text("Starters in bold. Slide the numbers sideways for more.", color = HS.textSecondary, fontSize = 11.sp)
+}
+
+@Composable
+private fun Cell(text: String, header: Boolean = false, bold: Boolean = false, alignEnd: Boolean = true) {
+    Box(
+        contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart,
+        modifier = Modifier.fillMaxWidth().height(PLAYER_ROW),
+    ) {
+        Text(
+            text,
+            color = if (header) HS.textSecondary else Color.White,
+            fontSize = if (header) 12.sp else 14.sp,
+            fontWeight = if (header || bold) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @Composable
 private fun TeamStats(game: Game, lines: List<StatLine>) {
-    Panel("Team Stats") {
+    Panel("Team Stats") { TeamStatRows(game, lines) }
+}
+
+@Composable
+private fun TeamStatRows(game: Game, lines: List<StatLine>) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row {
             Text(game.away.school.abbreviation, color = HS.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))

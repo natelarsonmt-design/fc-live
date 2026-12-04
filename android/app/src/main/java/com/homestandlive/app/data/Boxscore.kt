@@ -16,7 +16,21 @@ data class BoxScore(
         val labels: List<String>,
         val values: Map<String, String>,
         val topScorer: String?,
-    )
+        /** Each player's line, page order (starters first). */
+        val players: List<PlayerLine> = emptyList(),
+        /** The players' columns, page order (MIN, FG, 3PT, ..., PTS). */
+        val playerLabels: List<String> = emptyList(),
+    ) {
+        /** Players-tab columns: basketball's key numbers first. */
+        val playerColumns: List<String>
+            get() {
+                if ("FG" !in playerLabels) return playerLabels
+                val order = listOf("MIN", "PTS", "REB", "A", "FG", "3PT", "FT", "ORB-DRB", "STL", "BLK", "TO", "PF")
+                return playerLabels.sortedBy { order.indexOf(it).let { i -> if (i < 0) order.size else i } }
+            }
+    }
+
+    data class PlayerLine(val number: String, val name: String, val starter: Boolean, val values: Map<String, String>)
 
     data class LineRow(val name: String, val periods: List<String>, val total: String)
 
@@ -39,6 +53,13 @@ data class BoxScore(
     }
 
     companion object {
+        /** Column heading on the Players tab. */
+        fun shortLabel(raw: String): String = when (raw.uppercase()) {
+            "A" -> "AST"
+            "ORB-DRB" -> "O-D"
+            else -> raw
+        }
+
         fun prettyLabel(raw: String): String = when (raw.uppercase()) {
             "FG", "FGM-FGA" -> "Field Goals"
             "3PT", "3FGM-3FGA" -> "3-Pointers"
@@ -96,7 +117,8 @@ object BoxscoreParser {
                 values[label] = value
             }
             if (labels.isEmpty()) return@forEachIndexed
-            teams.add(BoxScore.TeamTotals(name, labels, values, topScorer(section)))
+            val (playerLabels, players) = players(section)
+            teams.add(BoxScore.TeamTotals(name, labels, values, topScorer(section), players, playerLabels))
         }
         return teams
     }
@@ -108,6 +130,34 @@ object BoxscoreParser {
             .map { stripTags(it[0]) to stripTags(it[1]) }
             .filter { it.second.isNotEmpty() }
         return pairs.ifEmpty { null }
+    }
+
+    /** Player rows of a team's table: only tables with a "Player" column
+     *  (football's team table lists stat categories as rows instead). */
+    private fun players(section: String): Pair<List<String>, List<BoxScore.PlayerLine>> {
+        val none = emptyList<String>() to emptyList<BoxScore.PlayerLine>()
+        val thead = firstGroup(section, "<thead>(.*?)</thead>") ?: return none
+        if (!re(">\\s*Player\\s*</th>").containsMatchIn(thead)) return none
+        val tbody = firstGroup(section, "<tbody>(.*?)(</tbody>|<tfoot>)") ?: return none
+        val labels = mutableListOf<String>()
+        val players = mutableListOf<BoxScore.PlayerLine>()
+        for (row in tbody.split("<tr")) {
+            val rawName = firstGroup(row, "scope=\"row\"[^>]*>(.*?)</th>") ?: continue
+            val number = firstGroup(rawName, "<span[^>]*>(.*?)</span>")?.let(::stripTags).orEmpty()
+            val name = stripTags(rawName.replace(re("<span[^>]*>.*?</span>"), ""))
+            if (name.isEmpty() || name.lowercase() == "team" || name.lowercase() == "totals") continue
+            val values = LinkedHashMap<String, String>()
+            for (cell in groups(row, "data-label=\"([^\"]+)\"[^>]*>(.*?)</td>")) {
+                val label = stripTags(cell[0])
+                if (label.uppercase() == "GS" || label == "##") continue
+                values[label] = stripTags(cell[1])
+                if (label !in labels) labels.add(label)
+            }
+            if (values.isEmpty()) continue
+            val starter = re("<td[^>]*>\\s*\\*\\s*</td>").containsMatchIn(row)
+            players.add(BoxScore.PlayerLine(number, name, starter, values))
+        }
+        return labels to players
     }
 
     private fun topScorer(section: String): String? {
