@@ -148,6 +148,9 @@ extension View {
         navigationDestination(for: Game.self) { game in
             GameScreen(game: game)
         }
+        .navigationDestination(for: PlayGame.self) { play in
+            GameScreen(game: play.game, autoPlay: true)
+        }
         .navigationDestination(for: NewsItem.self) { item in
             StoryScreen(item: item)
         }

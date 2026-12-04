@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import SafariServices
 import WebKit
 
 // MARK: - AirPlay
@@ -44,23 +45,56 @@ struct AirPlayHint: View {
 
 // MARK: - Players
 
-/// Plays a game inline at the top of its page:
+/// Plays a game inline at the top of its page, the moment Watch is tapped:
 /// - a direct HLS stream in AVPlayer (AirPlay and Picture in Picture built in);
-/// - a YouTube broadcast in YouTube's official embedded player, which also
+/// - a YouTube video in YouTube's official embedded player, which also
 ///   AirPlays;
-/// - anything else (a channel page with no single video) opens in YouTube.
+/// - a YouTube channel link plays the game's broadcast on that channel
+///   ([foundVideoID], looked up when the page opened); when none fits, or
+///   the school doesn't allow embedding, the YouTube app opens on its own.
+/// Streaming-network pages never get here: Watch opens them in an in-app
+/// browser ([SafariView]).
 struct WatchView: View {
     let game: Game
+    var foundVideoID: String?
+    /// False while the channel lookup is still running.
+    var looked = true
+    @State private var embedFailed = false
     @Environment(\.openURL) private var openURL
 
+    private var videoID: String? { YouTubeEmbed.videoID(from: game.videoURL) ?? foundVideoID }
+
     var body: some View {
-        if let hls = game.hlsURL {
-            InlinePlayer(url: hls)
-        } else if let id = YouTubeEmbed.videoID(from: game.videoURL) {
-            YouTubeEmbed(videoID: id)
-        } else {
-            handoff
+        Group {
+            if let hls = game.hlsURL {
+                InlinePlayer(url: hls)
+            } else if let id = videoID, !embedFailed {
+                YouTubeEmbed(videoID: id) { embedFailed = true }
+            } else if !looked {
+                ZStack {
+                    Color.black
+                    ProgressView().tint(FCTheme.gold)
+                }
+            } else {
+                handoff
+            }
         }
+        // Nothing to embed: hand straight to YouTube, no extra tap.
+        .task(id: "\(looked)-\(videoID ?? "")-\(embedFailed)") {
+            guard game.hlsURL == nil else { return }
+            if embedFailed, let id = videoID, let url = URL(string: "https://www.youtube.com/watch?v=\(id)") {
+                openURL(url)
+            } else if videoID == nil, looked, let url = game.videoURL {
+                openURL(url)
+            }
+        }
+    }
+
+    /// Watch plays inside the page (stream, video or channel); other links
+    /// open in the in-app browser.
+    static func playsInline(_ game: Game) -> Bool {
+        game.hlsURL != nil || YouTubeEmbed.videoID(from: game.videoURL) != nil
+            || YouTubeLookup.channelURL(game.videoURL) != nil
     }
 
     private var handoff: some View {
@@ -89,6 +123,27 @@ struct WatchView: View {
     }
 }
 
+/// A web page in the in-app browser (SFSafariViewController), the way
+/// social apps open links: the viewer's network logins live there.
+struct SafariView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        let controller = SFSafariViewController(url: url)
+        controller.preferredControlTintColor = UIColor(FCTheme.gold)
+        controller.preferredBarTintColor = .black
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
+}
+
+/// A page for [SafariView], as a sheet item.
+struct WebPage: Identifiable {
+    let url: URL
+    var id: String { url.absoluteString }
+}
+
 /// AVPlayerViewController for direct HLS streams.
 struct InlinePlayer: UIViewControllerRepresentable {
     let url: URL
@@ -113,10 +168,23 @@ struct InlinePlayer: UIViewControllerRepresentable {
     }
 }
 
-/// YouTube's official embedded player in a web view, with inline playback
-/// and AirPlay allowed.
+/// YouTube's official embedded player in a web view, playing as it loads,
+/// with inline playback and AirPlay allowed. [onFail] runs when YouTube
+/// refuses the embed (embedding turned off, private or removed video).
 struct YouTubeEmbed: UIViewRepresentable {
     let videoID: String
+    var onFail: () -> Void = {}
+
+    final class Coordinator: NSObject, WKScriptMessageHandler {
+        var onFail: () -> Void
+        init(onFail: @escaping () -> Void) { self.onFail = onFail }
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            DispatchQueue.main.async { self.onFail() }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onFail: onFail) }
 
     func makeUIView(context: Context) -> WKWebView {
         PhoneAudio.useForVideo()
@@ -125,6 +193,7 @@ struct YouTubeEmbed: UIViewRepresentable {
         config.allowsAirPlayForMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
+        config.userContentController.add(context.coordinator, name: "hs")
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
@@ -135,22 +204,43 @@ struct YouTubeEmbed: UIViewRepresentable {
         return web
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        context.coordinator.onFail = onFail
+    }
 
-    static func dismantleUIView(_ web: WKWebView, coordinator: ()) {
+    static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "hs")
         web.loadHTMLString("", baseURL: nil)   // stop playback when leaving
     }
 
+    /// YouTube's IFrame player: starts playing when ready, and posts to the
+    /// "hs" handler when it can't. Same page as Android's youTubePage().
     static func page(_ id: String) -> String {
         """
         <!doctype html><html><head>
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <style>html,body{margin:0;height:100%;background:#000}
-        iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style>
+        #player{position:absolute;inset:0;width:100%;height:100%;border:0}</style>
         </head><body>
-        <iframe src="https://www.youtube.com/embed/\(id)?playsinline=1&autoplay=1&rel=0"
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        <div id="player"></div>
+        <script>
+        function failed(code) {
+          if (window.HS) HS.failed(code);
+          else if (window.webkit && webkit.messageHandlers.hs) webkit.messageHandlers.hs.postMessage(code);
+        }
+        function onYouTubeIframeAPIReady() {
+          new YT.Player('player', {
+            videoId: '\(id)',
+            width: '100%', height: '100%',
+            playerVars: { playsinline: 1, autoplay: 1, rel: 0 },
+            events: {
+              onReady: function (e) { e.target.playVideo(); },
+              onError: function (e) { failed(e.data); }
+            }
+          });
+        }
+        </script>
+        <script src="https://www.youtube.com/iframe_api" onerror="failed(0)"></script>
         </body></html>
         """
     }

@@ -5,23 +5,35 @@ import SwiftUI
 /// the whole page to the other game.
 struct GameScreen: View {
     let game: Game
+    /// Start the video as the page opens (the Watch button on Home).
+    var autoPlay = false
     @EnvironmentObject private var model: AppModel
     @State private var picked: Game?
 
     var body: some View {
         let active = model.current(picked ?? game)
-        GamePage(game: active, doubleheader: model.doubleheader(for: active)) { picked = $0 }
+        GamePage(game: active, doubleheader: model.doubleheader(for: active),
+                 autoPlay: autoPlay && active.id == game.id) { picked = $0 }
             .id(active.id)
     }
+}
+
+/// Home's Watch button: open the game and play it.
+struct PlayGame: Hashable {
+    let game: Game
 }
 
 struct GamePage: View {
     let game: Game
     let doubleheader: [Game]?
+    var autoPlay = false
     var onPick: (Game) -> Void
 
     @EnvironmentObject private var model: AppModel
     @State private var playing = false
+    @State private var foundVideo: String?
+    @State private var looked = false
+    @State private var webPage: WebPage?
     @State private var box: BoxScore?
     @State private var live: LiveGameStats?
     @State private var showPlayers = false
@@ -61,15 +73,38 @@ struct GamePage: View {
             }
         }
         .task(id: game.id) { await loadBoxScore() }
+        .task(id: "\(game.id)-\(game.status)") { await findBroadcast() }
+        .task(id: game.id) { if autoPlay { watch() } }
+        .fullScreenCover(item: $webPage) { page in
+            SafariView(url: page.url).ignoresSafeArea()
+        }
         .task(id: game.id) { await pollLiveStats() }
     }
 
     // MARK: video
 
+    /// A channel link's broadcast of this game, found before Watch is tapped.
+    private func findBroadcast() async {
+        guard game.hlsURL == nil, YouTubeLookup.channelURL(game.videoURL) != nil else {
+            looked = true
+            return
+        }
+        if let id = await YouTubeLookup.find(for: game) { foundVideo = id }
+        looked = true
+    }
+
+    private func watch() {
+        if WatchView.playsInline(game) {
+            playing = true
+        } else if let url = game.videoURL {
+            webPage = WebPage(url: url)
+        }
+    }
+
     private var videoArea: some View {
         ZStack {
             if playing {
-                WatchView(game: game)
+                WatchView(game: game, foundVideoID: foundVideo, looked: looked)
             } else {
                 FCTheme.heroWash(game.home.school.color)
                 VStack(spacing: 14) {
@@ -79,7 +114,7 @@ struct GamePage: View {
                         SchoolBadge(school: game.home.school, size: 48)
                     }
                     Button {
-                        playing = true
+                        watch()
                     } label: {
                         Label(game.status == .live ? "Watch Live" : "Watch", systemImage: "play.fill")
                             .font(.headline)

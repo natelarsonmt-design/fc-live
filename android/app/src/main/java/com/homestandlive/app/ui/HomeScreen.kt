@@ -64,6 +64,8 @@ fun HomeScreen(
     openStory: (NewsItem) -> Unit,
     /** Null when this build offers only one conference. */
     switchConference: (() -> Unit)?,
+    /** Opens a game and starts its video (the hero's Watch button). */
+    watchGame: (Game) -> Unit = openGame,
 ) {
     Column(Modifier.fillMaxSize()) {
         CenterAlignedTopAppBar(
@@ -105,7 +107,7 @@ fun HomeScreen(
                 }
                 state.featured(favorites)?.let { hero ->
                     item(key = "hero") {
-                        HeroCard(state.current(hero), Modifier.padding(horizontal = 16.dp)) { openGame(hero) }
+                        HeroCard(state.current(hero), Modifier.padding(horizontal = 16.dp), onWatch = { watchGame(hero) }) { openGame(hero) }
                     }
                 }
                 item(key = "conference") {
@@ -156,7 +158,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.gameRow(
 
 /** The big card at the top of Home. */
 @Composable
-fun HeroCard(game: Game, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun HeroCard(game: Game, modifier: Modifier = Modifier, onWatch: (() -> Unit)? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -211,7 +213,9 @@ fun HeroCard(game: Game, modifier: Modifier = Modifier, onClick: () -> Unit) {
         if (game.isWatchable) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clip(CircleShape).background(HS.gold).padding(horizontal = 16.dp, vertical = 9.dp),
+                modifier = Modifier.clip(CircleShape).background(HS.gold)
+                    .clickable { (onWatch ?: onClick)() }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
             ) {
                 Icon(Icons.Filled.PlayArrow, null, tint = Color.Black)
                 Text(if (game.status == GameStatus.LIVE) "Watch Live" else "Watch", color = Color.Black, fontWeight = FontWeight.Bold)

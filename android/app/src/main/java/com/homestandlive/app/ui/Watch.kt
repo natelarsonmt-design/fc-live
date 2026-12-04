@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.annotation.OptIn
@@ -22,8 +25,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -33,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,31 +57,69 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.homestandlive.app.cast.Cast
 import com.homestandlive.app.cast.rememberCastSession
+import com.homestandlive.app.data.YouTubeLookup
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
 import java.net.URI
 
 /**
- * The video area at the top of a game page:
+ * The video area at the top of a game page. Watch plays at once, whatever
+ * the link:
  * - a direct HLS stream plays inline in ExoPlayer, or on the TV when a Cast
  *   device is connected (connecting mid-game moves it to the TV);
- * - a YouTube broadcast plays in YouTube's official embedded player;
- * - anything else (a channel page with no single video) opens in YouTube,
- *   which can cast it to the TV itself.
+ * - a YouTube video plays in YouTube's official embedded player;
+ * - a YouTube channel link plays the game's broadcast on that channel,
+ *   looked up as soon as the page opens; if none fits (or the school
+ *   doesn't allow embedding) the YouTube app opens on its own;
+ * - a streaming network's page (subscription sites, ESPN) opens straight
+ *   away in an in-app browser tab, where the viewer's login lives.
+ *
+ * [autoPlay] starts it as the page opens (the Watch button on Home).
  */
 @Composable
-fun VideoArea(game: Game) {
+fun VideoArea(game: Game, autoPlay: Boolean = false) {
     val ctx = LocalContext.current
     val castSession by rememberCastSession()
     var playing by rememberSaveable(game.id) { mutableStateOf(false) }
     var onTv by rememberSaveable(game.id) { mutableStateOf(false) }
     val hls = game.hlsURL
+    val channel = remember(game.videoURL) { YouTubeLookup.channelURL(game.videoURL) }
+    var found by remember(game.id) { mutableStateOf<String?>(null) }
+    var looked by remember(game.id) { mutableStateOf(channel == null) }
+    var embedFailed by remember(game.id) { mutableStateOf(false) }
+    val videoID = youTubeVideoID(game.videoURL) ?: found
+
+    // Find the channel's broadcast of this game before Watch is tapped.
+    LaunchedEffect(game.id, channel, game.status) {
+        if (channel == null || hls != null) return@LaunchedEffect
+        YouTubeLookup.find(game)?.let { found = it }
+        looked = true
+    }
 
     // Connecting to a TV while a stream plays here sends it there (AirPlay-style).
     LaunchedEffect(castSession, playing) {
         if (castSession == null) onTv = false
         else if (playing && hls != null && !onTv) onTv = Cast.play(ctx, game, hls)
     }
+
+    // No broadcast to embed: hand straight to YouTube, no extra tap.
+    LaunchedEffect(playing, looked, videoID, embedFailed) {
+        if (!playing || hls != null) return@LaunchedEffect
+        if (embedFailed && videoID != null) openExternal(ctx, "https://www.youtube.com/watch?v=$videoID")
+        else if (videoID == null && looked) game.videoURL?.let { openExternal(ctx, it) }
+    }
+
+    fun watch() {
+        when {
+            hls != null -> {
+                if (castSession != null) onTv = Cast.play(ctx, game, hls)
+                playing = true
+            }
+            videoID != null || channel != null -> playing = true
+            else -> game.videoURL?.let { openInApp(ctx, it) }
+        }
+    }
+    LaunchedEffect(game.id) { if (autoPlay) watch() }
 
     Box(
         modifier = Modifier
@@ -86,13 +130,18 @@ fun VideoArea(game: Game) {
         when {
             onTv && castSession != null -> PlayingOnTv(Cast.deviceName(ctx)) { onTv = false; playing = true }
             playing && hls != null -> InlinePlayer(hls)
-            playing && youTubeVideoID(game.videoURL) != null -> YouTubeEmbed(youTubeVideoID(game.videoURL)!!)
+            playing && videoID != null && !embedFailed -> YouTubeEmbed(videoID) { embedFailed = true }
+            playing && !looked -> Finding()
             playing -> YouTubeHandoff(game)
-            else -> Poster(game) {
-                if (hls != null && castSession != null) onTv = Cast.play(ctx, game, hls)
-                playing = true
-            }
+            else -> Poster(game, ::watch)
         }
+    }
+}
+
+@Composable
+private fun Finding() {
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = HS.gold)
     }
 }
 
@@ -153,10 +202,13 @@ private fun InlinePlayer(url: String) {
     )
 }
 
-/** YouTube's official embedded player in a WebView. */
-@SuppressLint("SetJavaScriptEnabled")
+/** YouTube's official embedded player in a WebView, playing as it loads.
+ *  [onFail] runs when YouTube refuses the embed (embedding turned off,
+ *  private or removed video). */
+@SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
 @Composable
-private fun YouTubeEmbed(videoID: String) {
+private fun YouTubeEmbed(videoID: String, onFail: () -> Unit) {
+    val fail by rememberUpdatedState(onFail)
     AndroidView(
         modifier = Modifier.fillMaxSize().background(Color.Black),
         factory = { c ->
@@ -166,6 +218,12 @@ private fun YouTubeEmbed(videoID: String) {
                 settings.mediaPlaybackRequiresUserGesture = false
                 webChromeClient = WebChromeClient()
                 setBackgroundColor(android.graphics.Color.BLACK)
+                addJavascriptInterface(object {
+                    @JavascriptInterface
+                    fun failed(@Suppress("UNUSED_PARAMETER") code: Int) {
+                        Handler(Looper.getMainLooper()).post { fail() }
+                    }
+                }, "HS")
                 // An https origin gives the embed the referrer YouTube requires.
                 loadDataWithBaseURL("https://homestandlive.com", youTubePage(videoID), "text/html", "utf-8", null)
             }
@@ -205,15 +263,45 @@ fun openExternal(ctx: android.content.Context, url: String) {
     }
 }
 
+/** A web page in an in-app browser tab (Custom Tab), the way social apps
+ *  open links; the system browser when no browser supports tabs. */
+fun openInApp(ctx: android.content.Context, url: String) {
+    try {
+        val tab = CustomTabsIntent.Builder().setShowTitle(true).build()
+        if (ctx !is android.app.Activity) tab.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        tab.launchUrl(ctx, Uri.parse(url))
+    } catch (_: Exception) {
+        openExternal(ctx, url)
+    }
+}
+
+/** YouTube's IFrame player: starts playing when ready, and tells the app
+ *  (HS.failed on Android, the "hs" message handler on iOS) when it can't. */
 fun youTubePage(id: String) = """
     <!doctype html><html><head>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <style>html,body{margin:0;height:100%;background:#000}
-    iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style>
+    #player{position:absolute;inset:0;width:100%;height:100%;border:0}</style>
     </head><body>
-    <iframe src="https://www.youtube.com/embed/$id?playsinline=1&autoplay=1&rel=0"
-      allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-      referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+    <div id="player"></div>
+    <script>
+    function failed(code) {
+      if (window.HS) HS.failed(code);
+      else if (window.webkit && webkit.messageHandlers.hs) webkit.messageHandlers.hs.postMessage(code);
+    }
+    function onYouTubeIframeAPIReady() {
+      new YT.Player('player', {
+        videoId: '$id',
+        width: '100%', height: '100%',
+        playerVars: { playsinline: 1, autoplay: 1, rel: 0 },
+        events: {
+          onReady: function (e) { e.target.playVideo(); },
+          onError: function (e) { failed(e.data); }
+        }
+      });
+    }
+    </script>
+    <script src="https://www.youtube.com/iframe_api" onerror="failed(0)"></script>
     </body></html>
 """.trimIndent()
 

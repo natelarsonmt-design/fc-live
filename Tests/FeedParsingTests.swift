@@ -1167,4 +1167,86 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertTrue(SchoolDirectory.search("zzzz").isEmpty)
     }
 
+    // MARK: YouTube channel lookup (mirrors YouTubeLookupTest.kt)
+
+    private var ytNow: Date { ISO8601DateFormatter().date(from: "2026-12-04T17:33:00Z")! }
+    private var denver: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "America/Denver")!
+        return c
+    }
+
+    private func channelPage(_ name: String) throws -> [YouTubeLookup.Broadcast] {
+        YouTubeLookup.broadcasts(html: String(decoding: try fixture(name, "html"), as: UTF8.self))
+    }
+
+    private func ytGame(_ sport: Sport, _ away: School, _ date: String, _ status: GameStatus = .finished,
+                        home: School = SampleData.carroll) -> Game {
+        Game(id: "g", sport: sport,
+             home: GameTeamSide(school: home, score: nil, record: nil, rank: nil),
+             away: GameTeamSide(school: away, score: nil, record: nil, rank: nil),
+             date: ISO8601DateFormatter().date(from: date)!, status: status, period: nil, venue: nil,
+             videoURL: URL(string: "https://www.youtube.com/@carrollathletics"), hlsURL: nil,
+             statsURL: nil, isConference: true)
+    }
+
+    private func ytPick(_ game: Game) throws -> String? {
+        YouTubeLookup.pick(for: game, from: try channelPage("youtube-streams-desktop"), now: ytNow, calendar: denver)?.id
+    }
+
+    func testReadsYouTubeChannelLinks() {
+        XCTAssertEqual(YouTubeLookup.channelURL(URL(string: "https://www.youtube.com/@MontanaTechAthletics/streams"))?.absoluteString,
+                       "https://www.youtube.com/@MontanaTechAthletics")
+        XCTAssertEqual(YouTubeLookup.channelURL(URL(string: "https://www.youtube.com/channel/UC1MDZ7BltjEDkko7JuSl1bA"))?.absoluteString,
+                       "https://www.youtube.com/channel/UC1MDZ7BltjEDkko7JuSl1bA")
+        XCTAssertEqual(YouTubeLookup.channelURL(URL(string: "http://youtube.com/user/montanatechathletics"))?.absoluteString,
+                       "https://www.youtube.com/user/montanatechathletics")
+        XCTAssertNil(YouTubeLookup.channelURL(URL(string: "https://www.youtube.com/watch?v=ws776fOZc00")))
+        XCTAssertNil(YouTubeLookup.channelURL(URL(string: "https://www.youtube.com/live/WWQHAbCIIy8")))
+        XCTAssertNil(YouTubeLookup.channelURL(URL(string: "https://midcosportsplus.com/")))
+    }
+
+    func testReadsYouTubeChannelPages() throws {
+        let desktop = try channelPage("youtube-streams-desktop")
+        XCTAssertEqual(desktop.count, 8)
+        XCTAssertTrue(desktop[0].live)
+        XCTAssertEqual(desktop[1].scheduledDay, DateComponents(year: 2026, month: 12, day: 5))
+        XCTAssertEqual(desktop[2].id, "ws776fOZc00")
+        XCTAssertEqual(desktop[2].title, "Carroll Men's Basketball vs MSU-Northern")
+        XCTAssertEqual(desktop[2].age, "Streamed 13h ago")
+
+        let mobile = try channelPage("youtube-streams-mobile")
+        XCTAssertEqual(mobile.map(\.id), ["up0Carr0001", "ws776fOZc00"])
+        XCTAssertEqual(mobile[0].title, "Carroll Men's Basketball vs Montana Western & Senior Night")
+        XCTAssertEqual(mobile[0].startTime, ISO8601DateFormatter().date(from: "2026-12-07T00:00:00Z"))
+        XCTAssertEqual(mobile[1].age, "Streamed 13 hours ago")
+    }
+
+    func testPicksTheGamesYouTubeBroadcast() throws {
+        // MSUN at Carroll, Dec 3: one stream carried the doubleheader.
+        XCTAssertEqual(try ytPick(ytGame(.mensBasketball, SampleData.msuNorthern, "2026-12-04T02:30:00Z")), "ws776fOZc00")
+        XCTAssertEqual(try ytPick(ytGame(.womensBasketball, SampleData.msuNorthern, "2026-12-04T00:30:00Z")), "ws776fOZc00")
+        // Rocky at Carroll, Nov 21: separate men's and women's streams.
+        XCTAssertEqual(try ytPick(ytGame(.mensBasketball, SampleData.rockyMountain, "2026-11-22T02:00:00Z")), "Hk0GsZXuQUc")
+        XCTAssertEqual(try ytPick(ytGame(.womensBasketball, SampleData.rockyMountain, "2026-11-22T00:00:00Z")), "lx8t4_hqy3w")
+        // Tournament game on a neutral floor, named by school only.
+        XCTAssertEqual(try ytPick(ytGame(.mensBasketball, SampleData.collegeOfIdaho, "2026-11-30T20:00:00Z")), "Cd9sCvin-LE")
+        // Scheduled for tomorrow.
+        XCTAssertEqual(try ytPick(ytGame(.womensBasketball, SampleData.montanaTech, "2026-12-06T00:30:00Z", .upcoming)), "sch0Carr001")
+        XCTAssertEqual(try ytPick(ytGame(.volleyball, SampleData.bismarckState, "2026-11-05T01:00:00Z")), "yl8W8I3H0sQ")
+    }
+
+    func testSkipsYouTubeBroadcastsOfOtherGames() throws {
+        XCTAssertNil(try ytPick(ytGame(.mensBasketball, SampleData.msuNorthern, "2025-12-04T02:30:00Z")))
+        XCTAssertNil(try ytPick(ytGame(.mensBasketball, SampleData.montanaWestern, "2026-12-04T02:30:00Z")))
+        XCTAssertNil(try ytPick(ytGame(.football, SampleData.rockyMountain, "2026-11-22T02:00:00Z")))
+    }
+
+    func testLiveGameTakesTheChannelsLiveStream() throws {
+        XCTAssertEqual(try ytPick(ytGame(.volleyball, SampleData.providence, "2026-12-04T17:00:00Z", .live)), "lv0Saints01")
+        let liveOnly = Array(try channelPage("youtube-streams-desktop").prefix(1))
+        XCTAssertNil(YouTubeLookup.pick(for: ytGame(.volleyball, SampleData.providence, "2026-11-20T17:00:00Z"),
+                                        from: liveOnly, now: ytNow, calendar: denver))
+    }
+
 }

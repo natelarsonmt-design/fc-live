@@ -151,12 +151,15 @@ struct HeroCard: View {
             }
 
             if game.isWatchable {
-                Label(game.status == .live ? "Watch Live" : "Watch", systemImage: "play.fill")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .background(FCTheme.gold, in: Capsule())
+                NavigationLink(value: PlayGame(game: game)) {
+                    Label(game.status == .live ? "Watch Live" : "Watch", systemImage: "play.fill")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .background(FCTheme.gold, in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(18)

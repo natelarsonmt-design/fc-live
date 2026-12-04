@@ -81,7 +81,7 @@ fun BackBar(title: String, onBack: () -> Unit, castButton: Boolean = false) {
 /** A game page. Doubleheader nights (women's and men's basketball, same gym,
  *  back to back) get a switch at the top that swaps the page to the other game. */
 @Composable
-fun GameScreen(state: AppState, gameId: String, onBack: () -> Unit) {
+fun GameScreen(state: AppState, gameId: String, autoPlay: Boolean = false, onBack: () -> Unit) {
     var pickedId by rememberSaveable(gameId) { mutableStateOf(gameId) }
     val game = state.game(pickedId) ?: state.game(gameId)
     if (game == null) {
@@ -91,11 +91,18 @@ fun GameScreen(state: AppState, gameId: String, onBack: () -> Unit) {
         }
         return
     }
-    GamePage(state, game, state.doubleheader(game), onPick = { pickedId = it.id }, onBack = onBack)
+    GamePage(state, game, state.doubleheader(game), autoPlay && game.id == gameId, onPick = { pickedId = it.id }, onBack = onBack)
 }
 
 @Composable
-private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onPick: (Game) -> Unit, onBack: () -> Unit) {
+private fun GamePage(
+    state: AppState,
+    game: Game,
+    doubleheader: List<Game>?,
+    autoPlay: Boolean,
+    onPick: (Game) -> Unit,
+    onBack: () -> Unit,
+) {
     val ctx = LocalContext.current
     var box by remember(game.id) { mutableStateOf<BoxScore?>(null) }
     var live by remember(game.id) { mutableStateOf<LiveGameStats?>(null) }
@@ -130,7 +137,7 @@ private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onP
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         ) {
-            if (game.isWatchable) VideoArea(game)
+            if (game.isWatchable) VideoArea(game, autoPlay)
             doubleheader?.let { DoubleheaderPicker(state, game, it, onPick) }
             if (game.isMeet) {
                 MeetHeader(game)

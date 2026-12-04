@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -86,6 +88,7 @@ private fun MainTabs(model: AppModel, switchConference: () -> Unit) {
     val route = backStack?.destination?.route
 
     val openGame: (Game) -> Unit = { nav.navigate("game/${Uri.encode(it.id)}") }
+    val watchGame: (Game) -> Unit = { nav.navigate("game/${Uri.encode(it.id)}?play=true") }
     val openStory: (NewsItem) -> Unit = { nav.navigate("story/${Uri.encode(it.id)}") }
 
     Scaffold(
@@ -114,14 +117,18 @@ private fun MainTabs(model: AppModel, switchConference: () -> Unit) {
     ) { padding ->
         NavHost(nav, startDestination = Tab.HOME.route, modifier = Modifier.padding(padding)) {
             composable(Tab.HOME.route) {
-                HomeScreen(state, favorites, model::refreshNow, openGame, openStory, switchConference.takeIf { Edition.picksConference })
+                HomeScreen(state, favorites, model::refreshNow, openGame, openStory, switchConference.takeIf { Edition.picksConference }, watchGame)
             }
             composable(Tab.SCORES.route) { ScoresScreen(state, favorites, model::refreshNow, openGame) }
             composable(Tab.STANDINGS.route) { StandingsScreen(state, favorites, model::refreshNow) }
             composable(Tab.NEWS.route) { NewsScreen(state, model::refreshNow, openStory) }
             composable(Tab.TEAMS.route) { TeamsScreen(state, favorites, model.favorites::toggle, openGame) }
-            composable("game/{id}") { entry ->
-                GameScreen(state, Uri.decode(entry.arguments?.getString("id").orEmpty())) { nav.popBackStack() }
+            composable(
+                "game/{id}?play={play}",
+                arguments = listOf(navArgument("play") { type = NavType.StringType; nullable = true; defaultValue = null }),
+            ) { entry ->
+                val play = entry.arguments?.getString("play") == "true"
+                GameScreen(state, Uri.decode(entry.arguments?.getString("id").orEmpty()), play) { nav.popBackStack() }
             }
             composable("story/{id}") { entry ->
                 val id = Uri.decode(entry.arguments?.getString("id").orEmpty())
