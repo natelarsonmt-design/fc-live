@@ -26,6 +26,7 @@ struct GamePage: View {
     @State private var live: LiveGameStats?
     @State private var showPlayers = false
     @State private var playerSide = 0
+    @State private var playerGroup: String?
 
     private static let livePollSeconds: Double = 20
 
@@ -250,7 +251,7 @@ struct GamePage: View {
             if teams.count == 2 { return teams }
         }
         guard let pair = box?.pair(awayName: away, homeName: home),
-              !(pair.away.players.isEmpty && pair.home.players.isEmpty)
+              !(pair.away.playerGroups.isEmpty && pair.home.playerGroups.isEmpty)
         else { return nil }
         return [pair.away, pair.home]
     }
@@ -258,6 +259,13 @@ struct GamePage: View {
     /// Team totals side by side, and each player's line, one team at a time.
     private func statsPanel(_ lines: [StatLine], _ teams: [BoxScore.TeamTotals]) -> some View {
         let players = showPlayers || lines.isEmpty
+        let side = min(max(playerSide, 0), 1)
+        // Sports with several player tables (football, baseball, soccer):
+        // pick one; both teams share the choice.
+        var titles: [String] = []
+        for t in teams { for g in t.playerGroups where !titles.contains(g.title) { titles.append(g.title) } }
+        let title = playerGroup.flatMap { titles.contains($0) ? $0 : nil } ?? titles.first
+        let group = teams[side].playerGroups.first { $0.title == title }
         return Panel(players ? "Player Stats" : "Team Stats") {
             if !lines.isEmpty {
                 Picker("Stats", selection: $showPlayers) {
@@ -272,59 +280,89 @@ struct GamePage: View {
                     Text(game.home.school.name).tag(1)
                 }
                 .pickerStyle(.segmented)
-                playerTable(teams[min(max(playerSide, 0), 1)])
+                if titles.count > 1 { groupChips(titles, selected: title) }
+                if let group {
+                    playerTable(group)
+                } else {
+                    Text("No \(title?.lowercased() ?? "player") stats for \(side == 0 ? game.away.school.name : game.home.school.name).")
+                        .font(.footnote)
+                        .foregroundStyle(FCTheme.textSecondary)
+                }
             } else {
                 teamStatRows(lines)
             }
         }
     }
 
-    /// Names pinned on the left, the stat columns scroll sideways. Starters
-    /// in bold, team totals last.
-    @ViewBuilder
-    private func playerTable(_ team: BoxScore.TeamTotals) -> some View {
-        if team.players.isEmpty {
-            Text("No player stats for \(team.name).")
-                .font(.footnote)
-                .foregroundStyle(FCTheme.textSecondary)
-        } else {
-            HStack(alignment: .top, spacing: 0) {
-                VStack(spacing: 0) {
-                    playerCell("Player", header: true, leading: true)
-                    ForEach(team.players) { p in
-                        playerCell([p.number, p.name].filter { !$0.isEmpty }.joined(separator: "  "),
-                                   bold: p.starter, leading: true)
+    private func groupChips(_ titles: [String], selected: String?) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(titles, id: \.self) { t in
+                    let on = t == selected
+                    Button { playerGroup = t } label: {
+                        Text(t)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(on ? Color.black : Color.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(on ? FCTheme.gold : Color.white.opacity(0.08), in: Capsule())
                     }
-                    playerCell("Totals", bold: true, leading: true)
-                }
-                .frame(width: 150)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 0) {
-                        ForEach(team.playerColumns, id: \.self) { label in
-                            let wide = team.players.contains { ($0.values[label]?.count ?? 0) > 3 }
-                            VStack(spacing: 0) {
-                                playerCell(BoxScore.shortLabel(label), header: true)
-                                ForEach(team.players) { p in
-                                    playerCell(p.values[label] ?? "", bold: label == "PTS")
-                                }
-                                playerCell(team.values[label] ?? "", bold: true)
-                            }
-                            .frame(width: wide ? 58 : 40)
-                        }
-                    }
-                    // Room for the fade below once scrolled to the end.
-                    .padding(.trailing, 24)
-                }
-                // Fade the right edge so a cut-off column reads as "more".
-                .mask {
-                    HStack(spacing: 0) {
-                        Rectangle()
-                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: 24)
-                    }
+                    .buttonStyle(.plain)
                 }
             }
-            Text("Starters in bold. Slide the numbers sideways for more.")
+        }
+    }
+
+    /// The number each sport's table is read by, in bold.
+    private static let keyColumns = ["PTS", "YDS", "Yds", "G", "K"]
+
+    /// Names pinned on the left, the stat columns scroll sideways. Starters
+    /// in bold, totals last.
+    @ViewBuilder
+    private func playerTable(_ group: BoxScore.PlayerGroup) -> some View {
+        let columns = group.columns
+        let key = Self.keyColumns.first { columns.contains($0) }
+        HStack(alignment: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                playerCell("Player", header: true, leading: true)
+                ForEach(Array(group.players.enumerated()), id: \.offset) { _, p in
+                    playerCell([p.number, p.name].filter { !$0.isEmpty }.joined(separator: "  "),
+                               bold: p.starter, leading: true)
+                }
+                if !group.totals.isEmpty { playerCell("Totals", bold: true, leading: true) }
+            }
+            .frame(width: 150)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    ForEach(columns, id: \.self) { label in
+                        let longest = (group.players.map { $0.values[label] ?? "" }
+                            + [group.totals[label] ?? "", BoxScore.shortLabel(label)]).map(\.count).max() ?? 0
+                        VStack(spacing: 0) {
+                            playerCell(BoxScore.shortLabel(label), header: true)
+                            ForEach(Array(group.players.enumerated()), id: \.offset) { _, p in
+                                playerCell(p.values[label] ?? "", bold: label == key)
+                            }
+                            if !group.totals.isEmpty { playerCell(group.totals[label] ?? "", bold: true) }
+                        }
+                        .frame(width: longest > 5 ? 70 : longest > 3 ? 58 : 40)
+                    }
+                }
+                // Room for the fade below once scrolled to the end.
+                .padding(.trailing, 24)
+            }
+            // Fade the right edge so a cut-off column reads as "more".
+            .mask {
+                HStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 24)
+                }
+            }
+        }
+        let hint = [group.players.contains(where: \.starter) ? "Starters in bold." : nil,
+                    columns.count > 4 ? "Slide the numbers sideways for more." : nil].compactMap { $0 }
+        if !hint.isEmpty {
+            Text(hint.joined(separator: " "))
                 .font(.caption2)
                 .foregroundStyle(FCTheme.textSecondary)
         }
@@ -489,7 +527,7 @@ struct GamePage: View {
     /// The game's box score page (SIDEARM or PrestoSports): once when final,
     /// every minute while the game is on.
     private func loadBoxScore() async {
-        guard let url = FCSportsAPI.boxScoreURL(for: game) else { return }
+        guard let url = await FCSportsAPI.resolveBoxScoreURL(for: game) else { return }
         while !Task.isCancelled {
             let status = model.current(game).status
             guard status != .upcoming else { return }

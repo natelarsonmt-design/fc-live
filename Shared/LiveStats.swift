@@ -159,9 +159,10 @@ struct SidearmTeamStats: Decodable {
 
     /// A box-score table of players: Key maps field → column label.
     struct PlayerGroup: Decodable {
+        var title: String?
         var key: [String: LenientString]?
         var values: [[String: LenientString]]?
-        enum CodingKeys: String, CodingKey { case key = "Key", values = "Values" }
+        enum CodingKeys: String, CodingKey { case title = "Title", key = "Key", values = "Values" }
     }
 
     init(from decoder: Decoder) throws {
@@ -214,6 +215,8 @@ struct LiveGameStats: Hashable {
         /// Box-score lines from the feed's player group, SIDEARM column names.
         var players: [BoxScore.PlayerLine] = []
         var playerLabels: [String] = []
+        /// Other sports' player tables (Passing, Rushing, …; Batting, Pitching).
+        var groups: [BoxScore.PlayerGroup] = []
     }
 
     struct Leader: Hashable {
@@ -339,10 +342,10 @@ struct LiveGameStats: Hashable {
             BoxScore.LineRow(name: name, periods: side.periodScores, total: side.score.map(String.init) ?? "–")
         }
         let teams = [(away, awayName), (home, homeName)]
-            .filter { !$0.0.players.isEmpty }
+            .filter { !$0.0.players.isEmpty || !$0.0.groups.isEmpty }
             .map { side, name in
                 BoxScore.TeamTotals(name: name, labels: [], values: [:], topScorer: nil,
-                                    players: side.players, playerLabels: side.playerLabels)
+                                    players: side.players, playerLabels: side.playerLabels, groups: side.groups)
             }
         return BoxScore(periodHeaders: periodHeaders,
                         lineRows: [row(away, name: awayName), row(home, name: homeName)],
@@ -359,10 +362,34 @@ enum LiveStatsParser {
 
     static func parse(data: Data) -> LiveGameStats? {
         guard let file = try? JSONDecoder().decode(SidearmGameFile.self, from: data) else { return nil }
-        return map(file)
+        return map(file, order: feedOrder(String(decoding: data, as: UTF8.self)))
     }
 
-    static func map(_ file: SidearmGameFile) -> LiveGameStats {
+    /// The feed's own order of player groups and of each group's columns
+    /// (JSONDecoder drops key order): "<Group>":{"Title":"…","Key":{…}}.
+    struct FeedOrder {
+        var groups: [String] = []
+        var fields: [String: [String]] = [:]
+    }
+
+    static func feedOrder(_ text: String) -> FeedOrder {
+        var order = FeedOrder()
+        let pattern = #""([A-Za-z0-9]+)"\s*:\s*\{\s*"Title"\s*:\s*"[^"]*"\s*,\s*"Key"\s*:\s*\{([^{}]*)\}"#
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return order }
+        let ns = text as NSString
+        for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) where m.numberOfRanges == 3 {
+            let id = ns.substring(with: m.range(at: 1))
+            guard order.fields[id] == nil else { continue }
+            let body = ns.substring(with: m.range(at: 2)) as NSString
+            let keyRE = try? NSRegularExpression(pattern: #""([^"]+)"\s*:"#)
+            order.groups.append(id)
+            order.fields[id] = keyRE?.matches(in: body as String, range: NSRange(location: 0, length: body.length))
+                .map { body.substring(with: $0.range(at: 1)) } ?? []
+        }
+        return order
+    }
+
+    static func map(_ file: SidearmGameFile, order: FeedOrder = FeedOrder()) -> LiveGameStats {
         let g = file.game
         func side(_ team: SidearmTeam, key: String) -> LiveGameStats.Side {
             let totals = file.stats?[key]?.totals?.values?.mapValues(\.value) ?? [:]
@@ -387,7 +414,8 @@ enum LiveStatsParser {
                          totals: totals,
                          leaders: leaders,
                          players: players,
-                         playerLabels: playerLabels)
+                         playerLabels: playerLabels,
+                         groups: playerGroups(file.stats?[key]?.playerGroups, order: order))
         }
 
         let fullKeys = file.stats?["HomeTeam"]?.totals?.fullKey?.mapValues(\.value) ?? [:]
@@ -423,6 +451,52 @@ enum LiveStatsParser {
     }
 
     /// "#14 Rocky Mountain College" / "No. 4 Montana Tech" → bare school name.
+    private static let liveMeta: Set<String> = ["Uni", "Name", "Position", "CurrentlyInGame", "PersonId", "Team"]
+
+    /// Same order on every platform: known groups first, then the feed's order.
+    private static let groupOrder = ["passing", "rushing", "receiving", "tackling", "sacks", "pass defense",
+        "interceptions", "fumbles", "fumble returns", "field goals", "pats", "punting", "kickoffs", "kick returns",
+        "punt returns", "scoring", "other", "batting", "hitting", "pitching", "fielding", "players", "attack",
+        "serving", "blocking", "goalkeeping", "goalies"]
+
+    static func groupRank(_ title: String) -> Int { groupOrder.firstIndex(of: title.lowercased()) ?? groupOrder.count }
+
+    /// Live player tables for sports other than basketball, each with the
+    /// feed's own column labels.
+    static func playerGroups(_ groups: LenientDictionary<SidearmTeamStats.PlayerGroup>?,
+                             order: FeedOrder = FeedOrder()) -> [BoxScore.PlayerGroup] {
+        guard let all = groups?.values, all["Players"]?.key?["Fgam"] == nil else { return [] }
+        var found: [(rank: Int, seq: Int, group: BoxScore.PlayerGroup)] = []
+        for (id, g) in all {
+            guard let key = g.key else { continue }
+            let known = (order.fields[id] ?? []).filter { key[$0] != nil }
+            let fields = (known + key.keys.filter { !known.contains($0) }.sorted()).filter { !liveMeta.contains($0) }
+            guard !fields.isEmpty else { continue }
+            let labels = fields.map { f -> String in
+                let l = key[f]?.value.trimmingCharacters(in: .whitespaces) ?? ""
+                return l.isEmpty ? f : l
+            }
+            var players: [BoxScore.PlayerLine] = []
+            for row in g.values ?? [] {
+                let name = row["Name"]?.value.trimmingCharacters(in: .whitespaces) ?? ""
+                guard !name.isEmpty, name.lowercased() != "team" else { continue }
+                let values = zip(labels, fields.map { row[$0]?.value.trimmingCharacters(in: .whitespaces) ?? "" })
+                players.append(BoxScore.PlayerLine(
+                    number: row["Uni"]?.value.trimmingCharacters(in: .whitespaces) ?? "",
+                    name: BoxScore.displayName(name),
+                    starter: row["Position"]?.value.trimmingCharacters(in: .whitespaces) == "*",
+                    values: Dictionary(Array(values), uniquingKeysWith: { a, _ in a })))
+            }
+            guard !players.isEmpty else { continue }
+            var unique: [String] = []
+            for l in labels where !unique.contains(l) { unique.append(l) }
+            let title = g.title?.trimmingCharacters(in: .whitespaces)
+            let group = BoxScore.PlayerGroup(title: (title?.isEmpty ?? true) ? id : title!, labels: unique, players: players)
+            found.append((groupRank(group.title), order.groups.firstIndex(of: id) ?? Int.max, group))
+        }
+        return found.sorted { ($0.rank, $0.seq, $0.group.title) < ($1.rank, $1.seq, $1.group.title) }.map(\.group)
+    }
+
     private static let basketballFields = ["Minutes", "Fgam", "Tpam", "Ftma", "OffensiveRebounds",
         "DefensiveRebounds", "TotalRebounds", "Assists", "Steals", "Blocks", "Turnovers", "PersonalFouls", "Points"]
 

@@ -194,6 +194,101 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertEqual(lines.first { $0.label == "Points" }?.home, "68")
     }
 
+    private func prestoBox(_ sport: String) throws -> BoxScore {
+        let html = String(decoding: try fixture("presto-boxscore-\(sport)", "html"), as: UTF8.self)
+        return try XCTUnwrap(BoxscoreParser.parse(html: html))
+    }
+
+    func testParsesPrestoFootballBoxScore() throws {
+        let box = try prestoBox("fball")
+        XCTAssertEqual(box.periodHeaders, ["1", "2", "3", "4"])
+        XCTAssertEqual(box.lineRows.map(\.name), ["Dordt (IA)", "Northwestern"])
+        XCTAssertEqual(box.lineRows[0].total, "66")
+        let dordt = box.teams[0]
+        XCTAssertEqual(dordt.playerGroups.map(\.title), ["Passing", "Rushing", "Receiving", "Kicking", "Punting", "Kickoffs",
+                                                         "Kickoff Returns", "Punt Returns", "Interception Returns", "Defense"])
+        let passing = dordt.playerGroups[0]
+        XCTAssertEqual(passing.columns, ["C-A", "YDS", "LG", "TD", "INT"])
+        XCTAssertEqual(passing.players[0].name, "Noah Strickfaden")
+        XCTAssertEqual(passing.players[0].values["C-A"], "13-21")
+        XCTAssertEqual(passing.players[0].values["YDS"], "198")
+        // The defense table names each team in a header row inside one table.
+        let defense = try XCTUnwrap(dordt.playerGroups.last)
+        XCTAssertEqual(defense.players.count, 33)
+        XCTAssertEqual(defense.players[0].number, "E3")
+        XCTAssertEqual(defense.totals["Total"], "80")
+        XCTAssertEqual(box.teams[1].playerGroups.first { $0.title == "Defense" }?.players.count, 16)
+        XCTAssertEqual(box.teams[1].playerGroups.first { $0.title == "Fumbles" }?.labels, ["NO", "LOST"])
+        // Team tab from the page's team statistics table.
+        let lines = box.statLines(awayName: "Dordt", homeName: "Northwestern")
+        XCTAssertEqual(lines.first, StatLine(label: "First Downs", away: "20", home: "25"))
+        XCTAssertEqual(lines.first { $0.label == "Time of Possession" }?.home, "37:10")
+    }
+
+    func testParsesPrestoVolleyballBoxScore() throws {
+        let box = try prestoBox("wvball")
+        XCTAssertEqual(box.periodHeaders, ["1", "2", "3", "4", "5"])
+        XCTAssertEqual(box.lineRows[0].total, "3")
+        XCTAssertEqual(box.teams[0].playerGroups.count, 1)
+        let nwc = box.teams[0].playerGroups[0]
+        XCTAssertEqual(nwc.title, "Players")
+        XCTAssertEqual(nwc.players.count, 11)
+        XCTAssertEqual(nwc.players[0].number, "01")
+        XCTAssertEqual(nwc.players[0].name, "Madi Nemmers")
+        XCTAssertTrue(nwc.players[0].starter)
+        XCTAssertEqual(nwc.players[1].values["A"], "56")
+        XCTAssertEqual(nwc.totals["K"], "68")
+        XCTAssertEqual(box.statLines(awayName: "Northwestern", homeName: "Dordt").first,
+                       StatLine(label: "Kills", away: "68", home: "56"))
+    }
+
+    func testParsesPrestoSoccerBoxScore() throws {
+        let box = try prestoBox("msoc")
+        XCTAssertEqual(box.teams[0].playerGroups.map(\.title), ["Players", "Goalkeeping"])
+        XCTAssertEqual(box.teams[0].playerGroups[0].players.count, 18)
+        let keeper = try XCTUnwrap(box.teams[0].playerGroups[1].players.first)
+        XCTAssertEqual(keeper.name, "Edoardo Alessandrini (L, 10-4-3)")
+        XCTAssertEqual(keeper.values["SV"], "7")
+        XCTAssertEqual(box.statLines(awayName: "Northwestern", homeName: "Dordt"), [
+            StatLine(label: "Shots", away: "8", home: "12"), StatLine(label: "Saves", away: "8", home: "6"),
+            StatLine(label: "Corner Kicks", away: "3", home: "2"), StatLine(label: "Fouls", away: "11", home: "8"),
+        ])
+    }
+
+    func testParsesPrestoBaseballBoxScore() throws {
+        let box = try prestoBox("bsb")
+        XCTAssertEqual(box.periodHeaders, (1...9).map(String.init))
+        XCTAssertEqual(box.lineRows[0].total, "11")
+        let doane = box.teams[0]
+        XCTAssertEqual(doane.playerGroups.map(\.title), ["Batting", "Pitching"])
+        let roth = doane.playerGroups[0].players[0]
+        XCTAssertEqual(roth.number, "2b")
+        XCTAssertEqual(roth.name, "Carter Roth")
+        XCTAssertEqual(roth.values["H"], "2")
+        XCTAssertEqual(doane.playerGroups[1].players[0].name, "Gabe Rodriguez (W, 8-1)")
+        XCTAssertEqual(doane.playerGroups[1].players[0].values["IP"], "5.1")
+        XCTAssertEqual(box.teams[1].playerGroups[0].players.count, 20)
+        // Batting totals, then the line score's errors.
+        let lines = box.statLines(awayName: "Doane", homeName: "Briar Cliff")
+        XCTAssertEqual(lines.first, StatLine(label: "At Bats", away: "37", home: "33"))
+        XCTAssertEqual(lines.first { $0.label == "Hits" }, StatLine(label: "Hits", away: "11", home: "9"))
+        XCTAssertEqual(lines.last, StatLine(label: "Errors", away: "2", home: "1"))
+    }
+
+    func testLiveStatsCarryOtherSportsPlayerGroups() throws {
+        let json = """
+        {"Pitching":{"Title":"Pitching","Key":{"Uni":"Uni","Name":"Name","IP":"IP"},"Values":[{"Uni":"21","Name":"Ann Lee","IP":"7.0"}]},
+         "Players":{"Title":"Batting","Key":{"Uni":"Uni","Name":"Name","AB":"AB","H":"H"},
+           "Values":[{"Uni":"7","Name":"JANE DOE","AB":"4","H":"2"},{"Uni":"","Name":"Team","AB":"30","H":"9"}]}}
+        """
+        let groups = try JSONDecoder().decode(LenientDictionary<SidearmTeamStats.PlayerGroup>.self, from: Data(json.utf8))
+        let parsed = LiveStatsParser.playerGroups(groups, order: LiveStatsParser.feedOrder(json))
+        XCTAssertEqual(parsed.map(\.title), ["Batting", "Pitching"])
+        XCTAssertEqual(parsed[0].labels, ["AB", "H"])
+        XCTAssertEqual(parsed[0].players.map(\.name), ["Jane Doe"])
+        XCTAssertEqual(parsed[0].players.first?.values["H"], "2")
+    }
+
     func testBoxScoreLinkSkipsChallengedHostsAndPicksBoxScores() {
         func game(_ stats: String?, _ live: String?) -> Game {
             var g = rockyGame(home: SampleData.carroll, away: SampleData.montanaTech)

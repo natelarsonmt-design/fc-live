@@ -17,16 +17,38 @@ struct BoxScore: Hashable {
         var players: [PlayerLine] = []
         /// The players' columns, page order (MIN, FG, 3PT, …, PTS).
         var playerLabels: [String] = []
+        /// Every player table, page order (Passing, Rushing, …; Batting,
+        /// Pitching; Players and Goalkeeping). Empty: one group from players.
+        var groups: [PlayerGroup] = []
 
         /// Players-tab columns: basketball's key numbers first.
-        var playerColumns: [String] {
-            guard playerLabels.contains("FG") else { return playerLabels }
-            let order = ["MIN", "PTS", "REB", "A", "FG", "3PT", "FT", "ORB-DRB", "STL", "BLK", "TO", "PF"]
-            func rank(_ label: String) -> Int { order.firstIndex(of: label) ?? order.count }
-            return playerLabels.enumerated()
-                .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
-                .map(\.element)
+        var playerColumns: [String] { BoxScore.columnOrder(playerLabels) }
+
+        /// The Players tab's tables for this team.
+        var playerGroups: [PlayerGroup] {
+            if !groups.isEmpty { return groups }
+            return players.isEmpty ? [] : [PlayerGroup(title: "Players", labels: playerLabels, players: players, totals: values)]
         }
+    }
+
+    /// One player table: a title, its columns and each player's line.
+    struct PlayerGroup: Hashable, Identifiable {
+        var title: String
+        var labels: [String]
+        var players: [PlayerLine]
+        var totals: [String: String] = [:]
+        var id: String { title }
+        var columns: [String] { BoxScore.columnOrder(labels) }
+    }
+
+    /// Basketball's key numbers first; other sports keep the page order.
+    static func columnOrder(_ labels: [String]) -> [String] {
+        guard labels.contains("FG") else { return labels }
+        let order = ["MIN", "PTS", "REB", "A", "FG", "3PT", "FT", "ORB-DRB", "STL", "BLK", "TO", "PF"]
+        func rank(_ label: String) -> Int { order.firstIndex(of: label) ?? order.count }
+        return labels.enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .map(\.element)
     }
 
     struct PlayerLine: Hashable, Identifiable {
@@ -55,6 +77,9 @@ struct BoxScore: Hashable {
     var periodHeaders: [String]           // ["1","2","3","4"] / halves / quarters
     var lineRows: [LineRow]
     var teams: [TeamTotals]               // page order (visitor first on fcsports.org)
+    /// Away-vs-home rows printed on the page, visitor first (PrestoSports
+    /// "Team Statistics" tables); used when the teams have no totals row.
+    var comparison: [StatLine] = []
 
     func team(matching name: String) -> TeamTotals? {
         let n = name.lowercased().trimmingCharacters(in: .whitespaces)
@@ -124,12 +149,15 @@ struct BoxScore: Hashable {
 
     /// Away-vs-home comparison rows for the game detail screen.
     func statLines(awayName: String, homeName: String) -> [StatLine] {
-        guard let teams = pair(awayName: awayName, homeName: homeName) else { return [] }
-        let (away, home) = teams
-        return away.labels.compactMap { label in
+        guard let sides = pair(awayName: awayName, homeName: homeName) else { return comparison }
+        let (away, home) = sides
+        let totals: [StatLine] = away.labels.compactMap { label in
             guard let a = away.values[label], let h = home.values[label] else { return nil }
             return StatLine(label: Self.prettyLabel(label), away: a, home: h)
         }
+        if !totals.isEmpty { return totals }
+        let swapped = teams.count == 2 && away == teams[1] && away != teams[0]
+        return swapped ? comparison.map { StatLine(label: $0.label, away: $0.home, home: $0.away) } : comparison
     }
 
     static func prettyLabel(_ raw: String) -> String {
@@ -145,6 +173,12 @@ struct BoxScore: Hashable {
         case "BLK": return "Blocks"
         case "PF": return "Fouls"
         case "PTS": return "Points"
+        case "AB": return "At Bats"
+        case "R": return "Runs"
+        case "H": return "Hits"
+        case "BB": return "Walks"
+        case "SO": return "Strikeouts"
+        case "LOB": return "Left on Base"
         case "K": return "Kills"
         case "E": return "Errors"
         case "TA": return "Attempts"
@@ -167,93 +201,81 @@ enum BoxscoreParser {
         let teams = parseTeams(from: html)
         let (headers, rows) = parseLineScore(from: html)
         guard !teams.isEmpty || !rows.isEmpty else { return parsePresto(html: html) }
-        return BoxScore(periodHeaders: headers, lineRows: rows, teams: teams)
+        return BoxScore(periodHeaders: headers, lineRows: rows, teams: categoryGroups(html, teams))
     }
 
-    // MARK: PrestoSports
-    //
-    // Line score: a table whose header cells are class="col-head score".
-    // Each team: a table captioned <span class="team-name">, a "Player" column,
-    // rows "3 - Lake McIntosh" under STARTERS / RESERVES group heads and a
-    // <tr class="totals"> row. The page repeats each table further down.
+    // MARK: SIDEARM category tables
 
-    static func parsePresto(html: String) -> BoxScore? {
-        let tables = groups(in: html, pattern: "<table[^>]*>(.*?)</table>").map { $0[0] }
-        var headers: [String] = []
-        var rows: [BoxScore.LineRow] = []
-        if let table = tables.first(where: { $0.contains("col-head score") }) {
-            headers = groups(in: table, pattern: "<th[^>]*class=\"col-head score\"[^>]*>(.*?)</th>").map { stripTags($0[0]) }
-            for chunk in table.components(separatedBy: "<tr") {
-                guard let name = firstGroup(in: chunk, pattern: "scope=\"row\"[^>]*>(.*?)</th>").map(stripTags),
-                      !name.isEmpty else { continue }
-                let periods = groups(in: chunk, pattern: "<td class=\"score\"[^>]*>(.*?)</td>").map { stripTags($0[0]) }
-                let total = firstGroup(in: chunk, pattern: "<td class=\"score total\"[^>]*>(.*?)</td>").map(stripTags) ?? ""
-                guard !total.isEmpty || !periods.isEmpty else { continue }
-                rows.append(BoxScore.LineRow(name: name, periods: periods, total: total))
+    private static let notCategories = ["team statistics", "box score", "play by play", "scoring", "summary", "score by"]
+
+    /// Tables captioned "<Team> - <Category>" (Passing, Rushing, Batting,
+    /// Pitching, …) become extra player groups for that team.
+    private static func categoryGroups(_ html: String, _ teams: [BoxScore.TeamTotals]) -> [BoxScore.TeamTotals] {
+        var order: [String] = []
+        var extra: [String: [BoxScore.PlayerGroup]] = [:]
+        for m in groups(in: html, pattern: "<caption[^>]*>\\s*([^<]+?)\\s+-\\s+([^<]+?)\\s*</caption>(.*?)</table>") {
+            let team = stripTags(m[0]), title = stripTags(m[1])
+            if team.lowercased().hasPrefix("play by play") || notCategories.contains(where: { title.lowercased().contains($0) }) {
+                continue
+            }
+            guard let group = categoryGroup(title, m[2]) else { continue }
+            if extra[team] == nil { order.append(team) }
+            if !(extra[team] ?? []).contains(where: { $0.title == group.title }) { extra[team, default: []].append(group) }
+        }
+        guard !extra.isEmpty else { return teams }
+        var out = teams.map { t -> BoxScore.TeamTotals in
+            guard let more = extra.removeValue(forKey: t.name) else { return t }
+            var u = t
+            u.groups = t.playerGroups + more
+            return u
+        }
+        for name in order {
+            if let groups = extra[name] {
+                out.append(BoxScore.TeamTotals(name: name, labels: [], values: [:], topScorer: nil, groups: groups))
             }
         }
-
-        var teams: [BoxScore.TeamTotals] = []
-        for table in tables {
-            guard let name = firstGroup(in: table, pattern: "class=\"team-name\"[^>]*>(.*?)</span>").map(stripTags),
-                  !teams.contains(where: { $0.name == name }),
-                  let team = prestoTeam(name: name, table: table) else { continue }
-            teams.append(team)
-        }
-        guard !teams.isEmpty || !rows.isEmpty else { return nil }
-        return BoxScore(periodHeaders: headers, lineRows: rows, teams: teams)
+        return out
     }
 
-    private static func prestoTeam(name: String, table: String) -> BoxScore.TeamTotals? {
+    private static func categoryGroup(_ title: String, _ table: String) -> BoxScore.PlayerGroup? {
         guard let thead = firstGroup(in: table, pattern: "<thead>(.*?)</thead>") else { return nil }
         let heads = groups(in: thead, pattern: "<th[^>]*>(.*?)</th>").map { stripTags($0[0]) }
-        guard heads.first?.lowercased() == "player" else { return nil }
+        guard heads.count >= 2 else { return nil }
         let columns = Array(heads.dropFirst())
-        var starter = false
-        var totals: [(String, String)]?
-        var playerLabels: [String] = []
         var players: [BoxScore.PlayerLine] = []
-        let body = table.components(separatedBy: "</thead>").dropFirst().joined(separator: "</thead>")
-        for row in body.components(separatedBy: "<tr") {
-            let cells = groups(in: row, pattern: "<td[^>]*>(.*?)</td>").map { stripTags($0[0]) }
-            if row.contains("group-head") {
-                let head = stripTags(firstGroup(in: row, pattern: "<th[^>]*>(.*?)</th>") ?? "").lowercased()
-                starter = head.hasPrefix("starter")
-                continue
-            }
-            if row.hasPrefix(" class=\"totals\"") {
-                if totals == nil { totals = BoxScore.sidearmColumns(Array(zip(columns, cells))) }
-                continue
-            }
-            guard let rawName = firstGroup(in: row, pattern: "scope=\"row\"[^>]*>(.*?)</th>") else { continue }
-            let number = (firstGroup(in: rawName, pattern: "<span class=\"uniform\"[^>]*>(.*?)</span>").map(stripTags) ?? "")
+        var labels: [String] = []
+        let body = firstGroup(in: table, pattern: "<tbody>(.*?)</tbody>") ?? table
+        for row in body.components(separatedBy: "<tr").dropFirst() {
+            guard let rawName = firstGroup(in: row, pattern: "<th[^>]*>(.*?)</th>")
+                    ?? firstGroup(in: row, pattern: "<td[^>]*>(.*?)</td>") else { continue }
+            let number = (firstGroup(in: rawName, pattern: "<span[^>]*>(.*?)</span>").map(stripTags) ?? "")
                 .trimmingCharacters(in: CharacterSet(charactersIn: "- "))
-            let player = stripTags(rawName.replacingOccurrences(
-                of: "<span class=\"uniform\"[^>]*>.*?</span>", with: "", options: .regularExpression))
-            guard !player.isEmpty, number.uppercased() != "TM", player.lowercased() != "team" else { continue }
-            let line = BoxScore.sidearmColumns(Array(zip(columns, cells)))
-            if playerLabels.isEmpty { playerLabels = line.map(\.0) }
-            players.append(BoxScore.PlayerLine(
-                number: number, name: BoxScore.displayName(player), starter: starter,
-                values: Dictionary(line, uniquingKeysWith: { first, _ in first })))
+            let name = stripTags(rawName.replacingOccurrences(of: "<span[^>]*>.*?</span>", with: "", options: .regularExpression))
+            guard !name.isEmpty, !["team", "totals", "total"].contains(name.lowercased()) else { continue }
+            let cells = groups(in: row, pattern: "<td([^>]*)>(.*?)</td>")
+            var values: [(String, String)] = cells.compactMap { c in
+                firstGroup(in: c[0], pattern: "data-label=\"([^\"]+)\"").map { (stripTags($0), stripTags(c[1])) }
+            }
+            if values.isEmpty {
+                // No data-label: the cells after the name line up with the headings.
+                let tds = row.contains("<th") ? cells : Array(cells.dropFirst())
+                values = Array(zip(columns, tds.map { stripTags($0[1]) }))
+            }
+            guard !values.isEmpty else { continue }
+            for (l, _) in values where !labels.contains(l) { labels.append(l) }
+            players.append(BoxScore.PlayerLine(number: number, name: BoxScore.displayName(name), starter: false,
+                                               values: Dictionary(values, uniquingKeysWith: { a, _ in a })))
         }
-        let teamLine = (totals ?? []).filter { !$0.1.isEmpty && !skippedLabels.contains($0.0.uppercased()) }
-        guard !teamLine.isEmpty || !players.isEmpty else { return nil }
-        let points = { (p: BoxScore.PlayerLine) in Int(p.values["PTS"] ?? "") ?? -1 }
-        var top: String?
-        if let best = players.max(by: { points($0) < points($1) }), points(best) > 0 {
-            top = "\(best.name) — \(points(best)) PTS"
-            if let reb = best.values["REB"], !reb.isEmpty { top! += ", \(reb) REB" }
+        guard !players.isEmpty else { return nil }
+        var totals: [String: String] = [:]
+        if let foot = firstGroup(in: table, pattern: "<tfoot>(.*?)</tfoot>") {
+            for c in groups(in: foot, pattern: "data-label=\"([^\"]+)\"[^>]*>(.*?)</td>") { totals[stripTags(c[0])] = stripTags(c[1]) }
         }
-        return BoxScore.TeamTotals(
-            name: name,
-            labels: teamLine.map(\.0),
-            values: Dictionary(teamLine, uniquingKeysWith: { first, _ in first }),
-            topScorer: top,
-            players: players,
-            playerLabels: playerLabels
-        )
+        return BoxScore.PlayerGroup(title: title, labels: labels, players: players, totals: totals)
     }
+
+    /// PrestoSports pages: see PrestoBoxscoreParser.
+    static func parsePresto(html: String) -> BoxScore? { PrestoBoxscoreParser.parse(html: html) }
 
     // MARK: team totals
 
@@ -447,6 +469,39 @@ extension FCSportsAPI {
             return url.absoluteString.range(of: "boxscore", options: .caseInsensitive) != nil
                 && host != "naiastats.prestosports.com"
         }
+    }
+
+    /// boxScoreURL, or a PrestoSports conference "/links/…" game link that
+    /// redirects to a box score page (others lead to video or tickets).
+    static func resolveBoxScoreURL(for game: Game) async -> URL? {
+        if let url = boxScoreURL(for: game) { return url }
+        guard let link = [game.statsURL, game.liveStatsURL].compactMap({ $0 }).first(where: isPrestoGameLink)
+        else { return nil }
+        var request = URLRequest(url: link)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = 8
+        request.setValue(boxScoreUserAgent, forHTTPHeaderField: "User-Agent")
+        guard let result = try? await URLSession.shared.data(for: request, delegate: NoRedirects.shared),
+              let http = result.1 as? HTTPURLResponse, (300..<400).contains(http.statusCode),
+              let location = http.value(forHTTPHeaderField: "Location"),
+              let target = URL(string: location, relativeTo: link)?.absoluteURL,
+              target.path.contains("/boxscores/"),
+              target.host?.lowercased() != "naiastats.prestosports.com"
+        else { return nil }
+        return target
+    }
+
+    static func isPrestoGameLink(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased(), url.path.hasPrefix("/links/") else { return false }
+        return Conferences.all.contains { $0.platform == .presto && host.hasSuffix($0.host) }
+    }
+
+    /// Reads a redirect's Location instead of following it.
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        static let shared = NoRedirects()
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? { nil }
     }
 
     /// Downloads and parses a game's box score page.
