@@ -1,0 +1,92 @@
+BEGIN:VCALENDAR
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+PRODID:-//www.prestosports.com//PrestoSports//EN
+VERSION:2.0
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-PUBLISHED-TTL:PT1H
+X-WR-CALNAME:Men's Basketball
+BEGIN:VEVENT
+DTSTAMP:20261204T145120Z
+DTSTART;VALUE=DATE:20261106
+SUMMARY:(Men's Basketball) Michigan-Dearborn at Cleveland State University
+TRANSP:TRANSPARENT
+CATEGORIES:Men's Basketball
+DESCRIPTION:Men's Basketball: (Men's Basketball) Michigan-Dearborn at Cleveland State University\, Wolstein Center (Cleveland\, Ohio)
+STATUS:CONFIRMED
+LAST-MODIFIED:20260804T172327Z
+SEQUENCE:8726003
+UID:eu51b68fsy2ol34s@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261204T145120Z
+DTSTART:20261106T173000Z
+DURATION:PT3H
+SUMMARY:(Men's Basketball) Spring Arbor (MI) at Rochester Christian (Mich.) (94-79)
+TRANSP:TRANSPARENT
+CATEGORIES:Men's Basketball
+DESCRIPTION:Men's Basketball: (Men's Basketball) Spring Arbor (MI) at Rochester Christian (Mich.) (94-79)\, Chick-Fil-A of Auburn Hills Homecoming Classic / Garth Pleasant Arena / Rochester Hills\, MI\, Final\, 94-79
+STATUS:CONFIRMED
+URL:/links/mrf4d2
+LAST-MODIFIED:20261106T195228Z
+SEQUENCE:8861512
+UID:licpyd8473rfgtvf@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261204T145120Z
+DTSTART:20261107T000000Z
+DURATION:PT3H
+SUMMARY:(Men's Basketball) Union Commonwealth vs. Madonna (62-79)
+TRANSP:TRANSPARENT
+CATEGORIES:Men's Basketball
+LOCATION:Bernie Holowicki Classic
+DESCRIPTION:Men's Basketball: (Men's Basketball) Union Commonwealth vs. Madonna (62-79)\, Livonia\, Mich. | Alliance Catholic Credit Union Arena\, Final\, 62-79
+STATUS:CONFIRMED
+URL:/links/tgi83o
+LAST-MODIFIED:20261107T025507Z
+SEQUENCE:8861935
+UID:sne7t8yd5yozd2d3@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261204T145120Z
+DTSTART:20261114T200000Z
+DURATION:PT3H
+SUMMARY:(Men's Basketball) Cleary (MI) at Goshen (IN) (100-93)
+TRANSP:TRANSPARENT
+CATEGORIES:Men's Basketball
+DESCRIPTION:Men's Basketball: (Men's Basketball) Cleary (MI) at Goshen (IN) (100-93)\, Gunden Gymnasium | Goshen\, IN\, Final - OT\, 100-93
+STATUS:CONFIRMED
+URL:/links/ls9j5z
+LAST-MODIFIED:20261115T025155Z
+SEQUENCE:8873451
+UID:u8ze1enm95k647gi@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261204T145120Z
+DTSTART:20261121T200000Z
+DURATION:PT3H
+SUMMARY:(Men's Basketball) Lawrence Tech at Cleary (MI) (85-68)
+TRANSP:TRANSPARENT
+CATEGORIES:Men's Basketball
+DESCRIPTION:Men's Basketball: (Men's Basketball) Lawrence Tech at Cleary (MI) (85-68)\, Gannon Gymnasium | Lansing\, MI\, Final\, 85-68
+STATUS:CONFIRMED
+URL:/sports/mbkb/2026-27/boxscores/20261121_1tas.xml
+LAST-MODIFIED:20261121T215101Z
+SEQUENCE:8883231
+UID:1tasc4kw78zj052g@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261204T145120Z
+DTSTART:20261125T000000Z
+DURATION:PT3H
+SUMMARY:(Men's Basketball) Michigan-Dearborn at Aquinas (MI) (72-91)
+TRANSP:TRANSPARENT
+CATEGORIES:Men's Basketball
+DESCRIPTION:Men's Basketball: (Men's Basketball) Michigan-Dearborn at Aquinas (MI) (72-91)\, Sturrus Sports &amp\; Fitness Center (Grand Rapids\, Mich.)\, Final\, 72-91
+STATUS:CONFIRMED
+URL:/sports/mbkb/2026-27/boxscores/20261124_08dm.xml
+LAST-MODIFIED:20261125T045530Z
+SEQUENCE:8887975
+UID:08dmmvenqn0927sp@prestosports.com
+END:VEVENT
+END:VCALENDAR

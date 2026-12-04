@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SCHOOLS, EXISTING, CONFERENCES } from './data.mjs';
+import { SCHOOLS, EXISTING, CONFERENCES as DATA } from './data.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const at = p => path.join(root, p);
@@ -29,6 +29,25 @@ function splice(p, body) {
   write(p, text.replace(re, (_, a, b) => a + body + '\n' + b.replace(/^\n/, '')));
 }
 
+// ---- defaults: PrestoSports entries leave out what only SIDEARM sites have ----
+
+/** PrestoSports sport codes (/sports/<code>/<season>/schedule?print=ical). */
+const PRESTO_CODES = {
+  football: 'fball', mensBasketball: 'mbkb', womensBasketball: 'wbkb', volleyball: 'wvball',
+  mensSoccer: 'msoc', womensSoccer: 'wsoc', baseball: 'bsb', softball: 'sball',
+};
+const CONFERENCES = DATA.map(c => {
+  const d = { platform: 'sidearm', prestoSports: [], affiliates: {}, affiliateLabel: 'Affiliates',
+    standingsSports: [], standingsPaths: {}, schoolNames: {}, ...c };
+  if (d.platform === 'presto' && !c.schoolIDs) {
+    // The iCalendar feeds name schools but number nothing: number them here.
+    const ids = [...new Set([...d.fullMembers, ...Object.keys(d.affiliates), ...(d.others ?? [])])];
+    d.schoolIDs = Object.fromEntries(ids.map((id, i) => [i + 1, id]));
+  }
+  for (const s of d.prestoSports) if (!PRESTO_CODES[s]) throw new Error(d.id + ': no PrestoSports code for ' + s);
+  return d;
+});
+
 // ---- checks: every id the conferences use is a school, no school twice ----
 
 const known = new Set([...Object.keys(SCHOOLS), ...Object.keys(EXISTING)]);
@@ -40,7 +59,11 @@ for (const c of CONFERENCES) {
     ...(c.others ?? []), ...Object.values(c.schoolNames)];
   for (const id of ids) if (!known.has(id)) throw new Error(c.id + ': unknown school ' + id);
   for (const id of Object.keys(c.affiliates)) if (c.fullMembers.includes(id)) throw new Error(c.id + ': ' + id + ' is full and affiliate');
+  if (CONFERENCES.filter(o => o.id === c.id).length > 1) throw new Error(c.id + ': listed twice');
 }
+
+/** Wheel order after Frontier and Cascade: A–Z by short name. */
+const wheel = [...CONFERENCES].sort((a, b) => a.shortName.localeCompare(b.shortName));
 
 /** A conference's schools: full members, affiliates, then others the feed names. */
 const members = c => [...new Set([...c.fullMembers, ...Object.keys(c.affiliates), ...(c.others ?? []),
@@ -95,10 +118,15 @@ const swiftConference = c => `    static let ${c.id} = Conference(
         affiliateLabel: ${str(c.affiliateLabel)},
         standingsSports: [${c.standingsSports.map(s => '.' + s).join(', ')}],
         standingsPaths: ${swiftDict(c.standingsPaths, k => '.' + k, str)},
-        schoolNames: ${swiftDict(c.schoolNames, str, str)}
+        schoolNames: ${swiftDict(c.schoolNames, str, str)}${c.platform === 'presto' ? `,
+        platform: .presto,
+        prestoSports: [${c.prestoSports.map(s => '.' + s).join(', ')}]` : ''}
     )`;
 
-splice('Shared/Conference.swift', CONFERENCES.map(swiftConference).join('\n\n'));
+splice('Shared/Conference.swift', CONFERENCES.map(swiftConference).join('\n\n') + `
+
+    /// The generated conferences in wheel order (A–Z by short name).
+    static let naia: [Conference] = [${wheel.map(c => c.id).join(', ')}]`);
 
 // ---- Kotlin ----
 
@@ -148,14 +176,20 @@ const ktConference = c => `    val ${c.id} = Conference(
         affiliateLabel = ${str(c.affiliateLabel)},
         standingsSports = listOf(${c.standingsSports.map(s => 'Sport.' + kt(s)).join(', ')}),
         standingsPaths = ${ktMap(c.standingsPaths, k => 'Sport.' + kt(k), str)},
-        schoolNames = ${ktMap(c.schoolNames, str, str)},
+        schoolNames = ${ktMap(c.schoolNames, str, str)},${c.platform === 'presto' ? `
+        platform = FeedPlatform.PRESTO,
+        prestoSports = listOf(${c.prestoSports.map(s => 'Sport.' + kt(s)).join(', ')}),` : ''}
     )`;
 
-splice(`${ANDROID}/model/Conference.kt`, CONFERENCES.map(ktConference).join('\n\n'));
+splice(`${ANDROID}/model/Conference.kt`, CONFERENCES.map(ktConference).join('\n\n') + `
+
+    /** The generated conferences in wheel order (A–Z by short name). */
+    val naia: List<Conference> = listOf(${wheel.map(c => c.id).join(', ')})`);
 
 // ---- relay ----
 
-splice('server/src/index.js', CONFERENCES.map(c =>
-  `  ${c.id}: { host: '${c.host}', timeZone: '${c.timeZone}' },`).join('\n'));
+splice('server/src/index.js', CONFERENCES.map(c => c.platform === 'presto'
+  ? `  ${c.id}: { host: '${c.host}', timeZone: '${c.timeZone}', platform: 'presto', sports: [${c.prestoSports.map(s => `'${PRESTO_CODES[s]}'`).join(', ')}] },`
+  : `  ${c.id}: { host: '${c.host}', timeZone: '${c.timeZone}' },`).join('\n'));
 
 console.log('Wrote ' + CONFERENCES.length + ' conferences, ' + schoolIDs.length + ' schools.');

@@ -1,0 +1,53 @@
+BEGIN:VCALENDAR
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+PRODID:-//www.prestosports.com//PrestoSports//EN
+VERSION:2.0
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-PUBLISHED-TTL:PT1H
+X-WR-CALNAME:Football
+BEGIN:VEVENT
+DTSTAMP:20261204T145232Z
+DTSTART:20261121T180000Z
+DURATION:PT3H
+SUMMARY:(Football) Northwestern at Friends (KS) (16-28)
+TRANSP:TRANSPARENT
+CATEGORIES:Football
+LOCATION:Adair-Austin Stadium\, Wichita\, Kan.
+DESCRIPTION:Football: (Football) Northwestern at Friends (KS) (16-28)\, 2026 NAIA Football Championship Series - First Round\, Final\, 16-28
+STATUS:CONFIRMED
+URL:/links/gnmo02
+LAST-MODIFIED:20261121T205059Z
+SEQUENCE:8883170
+UID:muw1y61cf08wg1ym@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261204T145232Z
+DTSTART:20261128T180000Z
+DURATION:PT3H
+SUMMARY:(Football) Dordt (IA) at Morningside (42-45)
+TRANSP:TRANSPARENT
+CATEGORIES:Football
+LOCATION:Elwood Olsen Stadium\, Sioux City\, Iowa
+DESCRIPTION:Football: (Football) Dordt (IA) at Morningside (42-45)\, NAIA Football Championship Series &ndash\; Second Round\, Final\, 42-45
+STATUS:CONFIRMED
+URL:/links/xsfzxc
+LAST-MODIFIED:20261202T202631Z
+SEQUENCE:8898986
+UID:korpae421voms231@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261204T145232Z
+DTSTART:20261205T180000Z
+DURATION:PT3H
+SUMMARY:(Football) Morningside at Benedictine (KS)
+TRANSP:TRANSPARENT
+CATEGORIES:Football
+DESCRIPTION:Football: (Football) Morningside at Benedictine (KS)\, NAIA Football Championship Series - Quarterfinals
+STATUS:CONFIRMED
+URL:https://prestolivestats.com/trsxf0cbff3yjwgx/c0usguk3709hjw7g
+LAST-MODIFIED:20261130T153124Z
+SEQUENCE:8895811
+UID:c0usguk3709hjw7g@prestosports.com
+END:VEVENT
+END:VCALENDAR

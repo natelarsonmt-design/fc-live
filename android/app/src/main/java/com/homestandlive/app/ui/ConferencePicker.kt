@@ -44,7 +44,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -71,7 +70,7 @@ fun ConferencePicker(
     onPick: (Conference) -> Unit,
 ) {
     val conferences = Edition.conferences
-    val count = conferences.size + 1          // + "more coming" row
+    val count = conferences.size
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val fling = rememberSnapFlingBehavior(listState, SnapPosition.Center)
@@ -175,12 +174,6 @@ fun ConferencePicker(
                                     tint = HS.gold,
                                 )
                             }
-                        } else {
-                            Text(
-                                "More NAIA conferences coming soon",
-                                color = HS.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center,
-                                modifier = Modifier.weight(1f),
-                            )
                         }
                     }
                 }

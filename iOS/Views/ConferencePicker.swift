@@ -13,7 +13,6 @@ struct ConferencePicker: View {
 
     private let rowHeight: CGFloat = 72
     private let visibleRows: CGFloat = 5
-    private static let moreID = "more"
 
     private var chosen: Conference? { Conferences.byID(centered) }
 
@@ -106,12 +105,6 @@ struct ConferencePicker: View {
                 LazyVStack(spacing: 0) {
                     ForEach(Edition.conferences) { c in
                         wheelRow(id: c.id) { conferenceRow(c) }
-                    }
-                    wheelRow(id: Self.moreID) {
-                        Text("More NAIA conferences coming soon")
-                            .font(.subheadline)
-                            .foregroundStyle(FCTheme.textSecondary)
-                            .frame(maxWidth: .infinity)
                     }
                 }
                 .scrollTargetLayout()

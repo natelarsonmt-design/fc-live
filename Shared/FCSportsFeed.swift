@@ -110,6 +110,8 @@ struct FeedMedia: Decodable {
 struct FlexInt: Decodable {
     let value: Int?
 
+    init(_ value: Int?) { self.value = value }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         if let i = try? container.decode(Int.self) {

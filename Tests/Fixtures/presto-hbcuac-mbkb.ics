@@ -1,0 +1,67 @@
+BEGIN:VCALENDAR
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+PRODID:-//www.prestosports.com//PrestoSports//EN
+VERSION:2.0
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-PUBLISHED-TTL:PT1H
+X-WR-CALNAME:Men's Basketball
+BEGIN:VEVENT
+DTSTAMP:20261204T145352Z
+DTSTART:20261114T230000Z
+DURATION:PT3H
+SUMMARY:(Men's Basketball) Southern University at New Orleans (LA) at New Orleans
+TRANSP:TRANSPARENT
+CATEGORIES:Men's Basketball
+LOCATION:Lakefront Arena
+DESCRIPTION:Men's Basketball: (Men's Basketball) Southern University at New Orleans (LA) at New Orleans
+STATUS:CONFIRMED
+LAST-MODIFIED:20261114T013551Z
+SEQUENCE:8871935
+UID:fyhpv0tmrv35gz16@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261204T145352Z
+DTSTART:20261120T000000Z
+DURATION:PT3H
+SUMMARY:(Men's Basketball) Voorhees University at Southern University at New Orleans (LA) (75-89)
+TRANSP:TRANSPARENT
+CATEGORIES:Men's Basketball
+LOCATION:HBCUAC Pod
+DESCRIPTION:Men's Basketball: (Men's Basketball) Voorhees University at Southern University at New Orleans (LA) (75-89)\, HBCUAC Pod\, Final\, 75-89
+STATUS:CONFIRMED
+URL:/sports/mbkb/2026-27/boxscores/20261119_220m.xml
+LAST-MODIFIED:20261120T124725Z
+SEQUENCE:8881247
+UID:220mfxpeskrcgbbl@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261204T145352Z
+DTSTART:20261212T200000Z
+DURATION:PT3H
+SUMMARY:(Men's Basketball) Southern University at New Orleans (LA) vs. Fisk (TN)
+TRANSP:TRANSPARENT
+CATEGORIES:Men's Basketball
+LOCATION:Branch Gymnasium - Austin TX
+DESCRIPTION:Men's Basketball: (Men's Basketball) Southern University at New Orleans (LA) vs. Fisk (TN)
+STATUS:CONFIRMED
+LAST-MODIFIED:20261022T153109Z
+SEQUENCE:8839651
+UID:zen1cu3nykwtlfwi@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261204T145352Z
+DTSTART:20261205T013000Z
+DURATION:PT3H
+SUMMARY:(Men's Basketball) Fisk (TN) at Cumberland (TN)
+TRANSP:TRANSPARENT
+CATEGORIES:Men's Basketball
+LOCATION:Dallas Floyd Phoenix Arena\, 1 Cumberland Drive\, Lebanon\, TN
+DESCRIPTION:Men's Basketball: (Men's Basketball) Fisk (TN) at Cumberland (TN)
+STATUS:CONFIRMED
+URL:/sports/mbkb/2026-27/boxscores/20261204_dqfc.xml
+LAST-MODIFIED:20261203T230031Z
+SEQUENCE:8900580
+UID:dqfcnuhc31hc09ia@prestosports.com
+END:VEVENT
+END:VCALENDAR

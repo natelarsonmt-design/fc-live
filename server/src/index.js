@@ -12,6 +12,14 @@
 //   GET /calendar/<id>       → every conference in CONFERENCES (gsac, kcac, …)
 //   GET /                    → health check
 //
+// PrestoSports conferences (platform: 'presto') have one iCalendar feed per
+// sport instead, and their robots.txt asks for 10 s between requests. The
+// relay reads those feeds one at a time with a Durable Object alarm, at most
+// one request every 10.5 s per site, each feed at most every 10 minutes, and
+// only while someone asked in the last 15 minutes. /calendar/<id> answers
+// with the feeds one after another (text/calendar), or 503 while it hasn't
+// read them yet: the apps then read the site themselves that once.
+//
 // Only the conferences listed here are relayed: this is not an open proxy.
 
 import { DurableObject } from 'cloudflare:workers';
@@ -27,6 +35,17 @@ export const CONFERENCES = {
   sooner: { host: 'soonerathletic.org', timeZone: 'America/Chicago' },
   ssac: { host: 'ssacsports.com', timeZone: 'America/Chicago' },
   sun: { host: 'thesunconference.com', timeZone: 'America/New_York' },
+  aac: { host: 'aacsports.com', timeZone: 'America/New_York', platform: 'presto', sports: ['fball', 'mbkb', 'wbkb', 'wvball', 'msoc', 'wsoc', 'bsb', 'sball'] },
+  amc: { host: 'amcsportsonline.com', timeZone: 'America/Chicago', platform: 'presto', sports: ['mbkb', 'wbkb', 'wvball', 'msoc', 'wsoc', 'bsb', 'sball'] },
+  calpac: { host: 'calpacathletics.com', timeZone: 'America/Los_Angeles', platform: 'presto', sports: ['mbkb', 'wbkb', 'wvball', 'msoc', 'wsoc', 'bsb', 'sball'] },
+  ccac: { host: 'ccacsports.com', timeZone: 'America/Chicago', platform: 'presto', sports: ['mbkb', 'wbkb', 'wvball', 'msoc', 'wsoc', 'bsb', 'sball'] },
+  continental: { host: 'continentalathletics.com', timeZone: 'America/New_York', platform: 'presto', sports: ['mbkb', 'wbkb', 'wvball', 'msoc', 'wsoc', 'bsb', 'sball'] },
+  crossroads: { host: 'crossroadsleague.com', timeZone: 'America/New_York', platform: 'presto', sports: ['fball', 'mbkb', 'wbkb', 'wvball', 'msoc', 'wsoc', 'bsb', 'sball'] },
+  gpac: { host: 'gpacsports.com', timeZone: 'America/Chicago', platform: 'presto', sports: ['fball', 'mbkb', 'wbkb', 'wvball', 'msoc', 'wsoc', 'bsb', 'sball'] },
+  hbcuac: { host: 'hbcuac.org', timeZone: 'America/Chicago', platform: 'presto', sports: ['mbkb', 'wbkb', 'wvball', 'msoc', 'wsoc', 'bsb', 'sball'] },
+  heart: { host: 'heartofamericaconference.com', timeZone: 'America/Chicago', platform: 'presto', sports: ['fball', 'mbkb', 'wbkb', 'wvball', 'msoc', 'wsoc', 'bsb', 'sball'] },
+  redriver: { host: 'redriverconference.com', timeZone: 'America/Chicago', platform: 'presto', sports: ['mbkb', 'wbkb', 'wvball', 'msoc', 'wsoc', 'bsb', 'sball'] },
+  whac: { host: 'whac.net', timeZone: 'America/Detroit', platform: 'presto', sports: ['fball', 'mbkb', 'wbkb', 'wvball', 'msoc', 'wsoc', 'bsb', 'sball'] },
   // END NAIA
 };
 
@@ -53,6 +72,29 @@ export function calendarURL(conf, now = new Date()) {
     '&end=' + encodeURIComponent(end + ' 23:59:59') + '&sport_id=0&school_id=0';
 }
 
+// ---- PrestoSports ----
+
+/** robots.txt on every PrestoSports site: Crawl-delay: 10. */
+export const CRAWL_DELAY_MS = 10_500;
+/** Re-read each sport's feed at most this often (the feeds say hourly). */
+export const PRESTO_FRESH_MS = 10 * 60_000;
+/** After a failed read, try that feed again this soon. */
+export const PRESTO_RETRY_MS = 60_000;
+/** Keep reading feeds only while someone asked this recently. */
+export const PRESTO_IDLE_MS = 15 * 60_000;
+
+/** "2026-27": the season a date falls in. A new one starts in July. */
+export function season(timeZone, now = new Date()) {
+  const [year, month] = dayIn(timeZone, now).split('-').map(Number);
+  const start = month >= 7 ? year : year - 1;
+  return start + '-' + String((start + 1) % 100).padStart(2, '0');
+}
+
+/** One sport's iCalendar feed, as linked from the site's schedule page. */
+export function prestoURL(conf, code, now = new Date()) {
+  return 'https://' + conf.host + '/sports/' + code + '/' + season(conf.timeZone, now) + '/schedule?print=ical';
+}
+
 const text = (body, status, extra) =>
   new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', ...extra } });
 
@@ -77,10 +119,17 @@ export class CalendarRelay extends DurableObject {
   latest = null;   // { body, at }
   inflight = null; // the one refresh in progress, shared by every waiting request
 
+  // PrestoSports only
+  conf = null;          // this object's conference, for alarm()
+  feeds = new Map();    // sport code → { body, at, retry? }
+  lastSiteFetch = 0;    // when the site was last asked for anything
+  lastAsked = 0;        // when an app last asked the relay
+
   async fetch(request) {
     const id = new URL(request.url).pathname.slice(1);
     const conf = CONFERENCES[id];
     if (!conf) return text('Not found', 404);
+    if (conf.platform === 'presto') return this.servePresto(conf);
 
     if (!this.latest || Date.now() - this.latest.at >= FRESH_MS) {
       try {
@@ -118,5 +167,87 @@ export class CalendarRelay extends DurableObject {
     if (!body.trimStart().startsWith('[')) throw new Error('not a JSON array');
     JSON.parse(body); // reject a truncated or HTML error page
     this.latest = { body, at: Date.now() };
+  }
+
+  // ---- PrestoSports: one feed per sport, read by alarm ----
+
+  async servePresto(conf) {
+    this.conf = conf;
+    this.lastAsked = Date.now();
+    await this.schedule();
+    const kept = conf.sports.map((code) => this.feeds.get(code));
+    const oldest = Math.min(...kept.map((f) => f?.at ?? 0));
+    if (kept.some((f) => !f) || Date.now() - oldest > MAX_STALE_MS) {
+      return text('Reading the conference site; try again shortly', 503, { 'retry-after': '90' });
+    }
+    const body = kept.map((f) => f.body).filter(Boolean).join('\r\n');
+    if (!body) return text('Conference site unavailable', 502, { 'retry-after': '60' });
+    return new Response(body, {
+      headers: {
+        'content-type': 'text/calendar; charset=utf-8',
+        'cache-control': 'public, max-age=30',
+        'x-fetched-at': new Date(oldest).toISOString(),
+      },
+    });
+  }
+
+  /** When a feed is next due: never read, then the stalest. */
+  dueAt(code) {
+    const f = this.feeds.get(code);
+    return f ? f.at + (f.retry ? PRESTO_RETRY_MS : PRESTO_FRESH_MS) : 0;
+  }
+
+  /** The next alarm: the next due feed, no sooner than the crawl delay; none
+   *  once nobody has asked for a while. */
+  nextFetchAt() {
+    if (!this.conf) return null;
+    const due = Math.min(...this.conf.sports.map((code) => this.dueAt(code)));
+    const at = Math.max(due, this.lastSiteFetch + CRAWL_DELAY_MS, Date.now());
+    return at - this.lastAsked > PRESTO_IDLE_MS ? null : at;
+  }
+
+  async schedule(force = false) {
+    const storage = this.ctx?.storage;
+    const next = this.nextFetchAt();
+    if (!storage || next == null) return;
+    const current = force ? null : await storage.getAlarm();
+    if (current != null && current <= next) return;
+    await storage.setAlarm(next);
+  }
+
+  async alarm() {
+    if (!this.conf) return; // evicted since: the next request starts over
+    await this.readNextFeed();
+    await this.schedule(true);
+  }
+
+  /** Reads the one feed most overdue, if the crawl delay allows. */
+  async readNextFeed() {
+    const now = Date.now();
+    if (now - this.lastSiteFetch < CRAWL_DELAY_MS) return;
+    let code = null;
+    for (const c of this.conf.sports) {
+      if (this.dueAt(c) <= now && (code == null || this.dueAt(c) < this.dueAt(code))) code = c;
+    }
+    if (code == null) return;
+    this.lastSiteFetch = now;
+    const old = this.feeds.get(code);
+    try {
+      const res = await fetch(prestoURL(this.conf, code), {
+        headers: { 'user-agent': USER_AGENT, accept: 'text/calendar' },
+        signal: AbortSignal.timeout(20_000),
+      });
+      const body = await res.text();
+      if (res.ok && body.startsWith('BEGIN:VCALENDAR')) {
+        this.feeds.set(code, { body, at: Date.now() });
+      } else if (res.status === 404) {
+        this.feeds.set(code, { body: '', at: Date.now() }); // no such sport or season (yet)
+      } else {
+        throw new Error('HTTP ' + res.status);
+      }
+    } catch (err) {
+      console.warn(this.conf.host + ' ' + code + ': ' + err);
+      this.feeds.set(code, { body: old?.body ?? '', at: Date.now(), retry: true });
+    }
   }
 }

@@ -1,0 +1,92 @@
+BEGIN:VCALENDAR
+REFRESH-INTERVAL;VALUE=DURATION:PT1H
+PRODID:-//www.prestosports.com//PrestoSports//EN
+VERSION:2.0
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-PUBLISHED-TTL:PT1H
+X-WR-CALNAME:Women's Soccer
+BEGIN:VEVENT
+DTSTAMP:20261203T052552Z
+DTSTART:20260811T230000Z
+DURATION:PT3H
+SUMMARY:(Women's Soccer) S.C. State at Columbia (SC)
+TRANSP:TRANSPARENT
+CATEGORIES:Women's Soccer
+DESCRIPTION:Women's Soccer: (Women's Soccer) S.C. State at Columbia (SC)\, Scrimmage - Younts Stadium
+STATUS:CONFIRMED
+LAST-MODIFIED:20260610T161835Z
+SEQUENCE:8646738
+UID:r7ldm99osijyax85@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261203T052552Z
+DTSTART:20260815T140000Z
+DURATION:PT3H
+SUMMARY:(Women's Soccer) Converse at Spartanburg Methodist
+TRANSP:TRANSPARENT
+CATEGORIES:Women's Soccer
+DESCRIPTION:Women's Soccer: (Women's Soccer) Converse at Spartanburg Methodist\, Nash Soccer Field - Spartanburg\, SC\, Cancelled
+STATUS:CANCELLED
+LAST-MODIFIED:20260815T150014Z
+SEQUENCE:8741700
+UID:77irbl9l4xph8acg@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261203T052552Z
+DTSTART:20260820T150000Z
+DURATION:PT3H
+SUMMARY:(Women's Soccer) Milligan (TN) at Cumberlands (KY)
+TRANSP:TRANSPARENT
+CATEGORIES:Women's Soccer
+LOCATION:Williamsburg\, Ky.
+DESCRIPTION:Women's Soccer: (Women's Soccer) Milligan (TN) at Cumberlands (KY)\, Williamsburg\, Ky.\, Postponed
+STATUS:TENTATIVE
+URL:/sports/wsoc/2026-27/boxscores/20260820_j0bu.xml
+LAST-MODIFIED:20261123T143520Z
+SEQUENCE:8885675
+UID:j0bum1r32kb8e5jf@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261203T052552Z
+DTSTART:20260919T180000Z
+DURATION:PT3H
+SUMMARY:(Women's Soccer) Brenau (GA) at Bluefield (VA) (1-0)
+TRANSP:TRANSPARENT
+CATEGORIES:Women's Soccer
+DESCRIPTION:Women's Soccer: (Women's Soccer) Brenau (GA) at Bluefield (VA) (1-0)\, Final - Forfeit Home\, 1-0
+STATUS:CONFIRMED
+LAST-MODIFIED:20261009T132834Z
+SEQUENCE:8820808
+UID:7o095tfwovcjt0oi@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261203T052552Z
+DTSTART:20260919T150000Z
+DURATION:PT3H
+SUMMARY:(Women's Soccer) Pikeville (KY) at Columbia (SC) (5-1)
+TRANSP:TRANSPARENT
+CATEGORIES:Women's Soccer
+DESCRIPTION:Women's Soccer: (Women's Soccer) Pikeville (KY) at Columbia (SC) (5-1)\, Columbia\, SC - Younts Stadium\, Final\, 5-1
+STATUS:CONFIRMED
+URL:/sports/wsoc/2026-27/boxscores/20260919_kanv.xml
+LAST-MODIFIED:20260921T175404Z
+SEQUENCE:8795154
+UID:kanvf65nbpki9uau@prestosports.com
+END:VEVENT
+BEGIN:VEVENT
+DTSTAMP:20261203T052552Z
+DTSTART:20260912T160000Z
+DURATION:PT3H
+SUMMARY:(Women's Soccer) Pikeville (KY) at Bryan (TN) (1-0)
+TRANSP:TRANSPARENT
+CATEGORIES:Women's Soccer
+LOCATION:Bryan College\, Dayton\, Tenn.
+DESCRIPTION:Women's Soccer: (Women's Soccer) Pikeville (KY) at Bryan (TN) (1-0)\, Dayton\, Tenn.\, Final - Weather Delay\, 1-0
+STATUS:TENTATIVE
+URL:/sports/wsoc/2026-27/boxscores/20260912_pl0p.xml
+LAST-MODIFIED:20261021T183545Z
+SEQUENCE:8838395
+UID:pl0pbdcjvn8jyi7p@prestosports.com
+END:VEVENT
+END:VCALENDAR

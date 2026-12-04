@@ -2,9 +2,11 @@ package com.homestandlive.app
 
 import com.homestandlive.app.data.BoxscoreParser
 import com.homestandlive.app.data.CascadeSample
+import com.homestandlive.app.data.FeedGame
 import com.homestandlive.app.data.FeedMapper
 import com.homestandlive.app.data.FeedParser
 import com.homestandlive.app.data.LiveStatsParser
+import com.homestandlive.app.data.PrestoCalendar
 import com.homestandlive.app.data.RSSParser
 import com.homestandlive.app.data.SampleData
 import com.homestandlive.app.data.SidearmLiveStats
@@ -13,6 +15,7 @@ import com.homestandlive.app.data.StreamMap
 import com.homestandlive.app.model.Conference
 import com.homestandlive.app.model.Conferences
 import com.homestandlive.app.model.Edition
+import com.homestandlive.app.model.FeedPlatform
 import com.homestandlive.app.model.StandingsTable
 import com.homestandlive.app.model.Doubleheader
 import com.homestandlive.app.model.Game
@@ -399,7 +402,8 @@ class FeedParsingTest {
         assertEquals(Conferences.all.map { it.id }, Edition.conferences.map { it.id })
         assertTrue(Edition.picksConference)
         assertEquals("frontier", Conferences.all.first().id)
-        assertEquals(9, Conferences.all.size)
+        assertEquals(20, Conferences.all.size)
+        assertEquals(Conferences.all.drop(2).map { it.shortName }.sorted(), Conferences.all.drop(2).map { it.shortName })
         val names = mutableMapOf<String, String>()
         for (c in Conferences.all) {
             val schools = SampleData.forConference(c).schools
@@ -503,6 +507,160 @@ class FeedParsingTest {
         assertTrue(rs.games.any { it.sport == Sport.WOMENS_BASKETBALL })
         assertTrue(rs.games.any { it.sport == Sport.VOLLEYBALL })
         assertFalse(rs.schools.any { it.id.startsWith("riverstates-") })
+    }
+
+    // MARK: PrestoSports (iCalendar feeds); same cases as the iOS tests.
+
+    private data class Presto(val rows: List<FeedGame>, val ids: Map<String, Int>, val now: Instant)
+
+    private fun presto(name: String, c: Conference, now: String): Presto {
+        val date = Instant.parse(now)
+        val rows = PrestoCalendar.feedGames(fixture(name), c, SampleData.forConference(c).schools, date)
+        return Presto(rows, c.schoolIDs.entries.associate { it.value to it.key }, date)
+    }
+
+    @Test fun prestoConferencesAreComplete() {
+        val presto = Conferences.all.filter { it.platform == FeedPlatform.PRESTO }
+        assertEquals(
+            listOf("aac", "amc", "calpac", "ccac", "continental", "crossroads", "gpac", "hbcuac", "heart", "redriver", "whac"),
+            presto.map { it.id }.sorted(),
+        )
+        for (c in presto) {
+            assertTrue(c.id, c.prestoSports.isNotEmpty())
+            assertTrue(c.id, c.prestoSports.all { PrestoCalendar.code(it) != null })
+            assertTrue(c.id, c.standingsSports.isEmpty())
+            assertEquals(c.id, c.fullMembers + c.affiliates.keys, c.schoolIDs.values.toSet())
+            assertEquals("https://${c.host}/landing/headlines-featured?feed=rss_2.0", c.newsURL)
+        }
+        assertEquals("https://fcsports.org/rss.aspx", Conferences.frontier.newsURL)
+        assertEquals("https://whac.net/sports/mbkb/2026-27/schedule?print=ical",
+            PrestoCalendar.url(Sport.MENS_BASKETBALL, Conferences.whac, Instant.parse("2026-12-04T15:00:00Z")))
+        assertEquals("2026-27", PrestoCalendar.season(Instant.parse("2027-03-01T12:00:00Z"), ZoneId.of("America/Chicago")))
+        assertNull(PrestoCalendar.code(Sport.MENS_GOLF))
+        // Same game id on Android and iOS (the iOS test checks the same numbers).
+        assertEquals(2_110_990_980, PrestoCalendar.stableId("licpyd8473rfgtvf@prestosports.com"))
+        assertEquals(431_181_865, PrestoCalendar.stableId("1tasc4kw78zj052g@prestosports.com"))
+    }
+
+    @Test fun prestoWHACBasketball() {
+        val c = Conferences.whac
+        val (rows, ids, now) = presto("presto-whac-mbkb.ics", c, "2026-11-19T00:00:00Z")
+        assertEquals(6, rows.size)
+
+        // A date-only game away at a non-member.
+        val tba = rows[0]
+        assertEquals(ids["umd"], tba.school?.id)
+        assertEquals("A", tba.locationIndicator)
+        assertNull(tba.opponent?.id)
+        assertEquals("Cleveland State University", tba.opponent?.title)
+        assertEquals(true, tba.allDay)
+        assertNull(tba.dateUTC)
+        assertEquals("2026-11-06T00:00:00", tba.date)
+        assertEquals("Wolstein Center (Cleveland, Ohio)", tba.location)
+        assertEquals(Sport.MENS_BASKETBALL.calendarPath, tba.sportShortname)
+
+        // A member at home: its score is the second one.
+        val home = rows[1]
+        assertEquals(2_110_990_980, home.id)
+        assertEquals(ids["rochesterchristian"], home.school?.id)
+        assertEquals("H", home.locationIndicator)
+        assertEquals(79, home.teamScore)
+        assertEquals(94, home.opponentScore)
+        assertEquals("Spring Arbor (MI)", home.opponent?.title)
+        assertEquals("2026-11-06T17:30:00", home.dateUTC)
+        assertEquals("2026-11-06T12:30:00", home.date)
+        assertEquals("Chick-Fil-A of Auburn Hills Homecoming Classic / Garth Pleasant Arena / Rochester Hills, MI", home.location)
+        assertEquals("/links/mrf4d2", home.boxscoreURL)
+        assertEquals("R", home.type)
+        assertEquals(false, home.isConference)
+
+        // Neutral site, the event's own location.
+        assertEquals(ids["madonna"], rows[2].school?.id)
+        assertEquals("N", rows[2].locationIndicator)
+        assertEquals(79, rows[2].teamScore)
+        assertEquals("Bernie Holowicki Classic", rows[2].location)
+
+        // Away win in overtime; "Final - OT" isn't part of the venue.
+        assertEquals(ids["cleary"], rows[3].school?.id)
+        assertEquals("A", rows[3].locationIndicator)
+        assertEquals(100, rows[3].teamScore)
+        assertEquals("Gunden Gymnasium | Goshen, IN", rows[3].location)
+
+        // Two members: one row, a conference game. Entities decoded.
+        assertEquals(true, rows[4].isConference)
+        assertEquals(ids["ltu"], rows[4].opponent?.id)
+        assertEquals("Sturrus Sports & Fitness Center (Grand Rapids, Mich.)", rows[5].location)
+
+        val mapped = FeedMapper.mapCatalog(rows, SampleData.forConference(c).schools, now, c)
+        assertEquals(5, mapped.games.size) // the unscored date-only game is long past
+        val game = mapped.games.first { it.home.school.id == "cleary" && it.away.school.id == "ltu" }
+        assertEquals(68, game.home.score)
+        assertEquals(85, game.away.score)
+        assertEquals(GameStatus.FINISHED, game.status)
+        assertTrue(game.isConference)
+        assertEquals("https://whac.net/sports/mbkb/2026-27/boxscores/20261121_1tas.xml", game.statsURL)
+        assertFalse(mapped.schools.any { it.id.startsWith("whac-") })
+        val neutral = mapped.games.first { it.involves("madonna") }
+        assertEquals("Union Commonwealth", neutral.home.school.name) // the row is Madonna's, at a neutral site
+    }
+
+    @Test fun prestoNamesThatContainAt() {
+        val c = Conferences.hbcuac
+        val (rows, ids, now) = presto("presto-hbcuac-mbkb.ics", c, "2026-11-25T00:00:00Z")
+        assertEquals(4, rows.size)
+        assertEquals(ids["suno"], rows[0].school?.id)
+        assertEquals("New Orleans", rows[0].opponent?.title)
+        assertEquals("A", rows[0].locationIndicator)
+        assertEquals("Lakefront Arena", rows[0].location)
+        assertEquals(ids["suno"], rows[1].school?.id)
+        assertEquals(ids["voorhees"], rows[1].opponent?.id)
+        assertEquals("H", rows[1].locationIndicator)
+        assertEquals(89, rows[1].teamScore)
+        assertEquals(true, rows[1].isConference)
+        assertEquals("N", rows[2].locationIndicator)
+        assertEquals(setOf(ids["suno"], ids["fisk"]), setOf(rows[2].school?.id, rows[2].opponent?.id))
+        assertEquals(ids["fisk"], rows[3].school?.id)
+        assertEquals("Cumberland (TN)", rows[3].opponent?.title)
+
+        val mapped = FeedMapper.mapCatalog(rows, SampleData.forConference(c).schools, now, c)
+        assertEquals(2, mapped.games.count { it.status == GameStatus.UPCOMING })
+        assertEquals("suno", mapped.games.first { it.status == GameStatus.FINISHED }.home.school.id)
+    }
+
+    @Test fun prestoPlayoffs() {
+        val c = Conferences.gpac
+        val (rows, ids, now) = presto("presto-gpac-fball.ics", c, "2026-12-01T00:00:00Z")
+        assertEquals(3, rows.size)
+        assertEquals(ids["nwciowa"], rows[0].school?.id)
+        assertEquals("P", rows[0].type)
+        assertEquals("2026 NAIA Football Championship Series - First Round", rows[0].tournamentTitle)
+        assertEquals("Adair-Austin Stadium, Wichita, Kan.", rows[0].location)
+        assertEquals("NAIA Football Championship Series – Second Round", rows[1].tournamentTitle)
+        assertEquals(false, rows[1].isConference) // two members, but a playoff
+        assertEquals(ids["morningside"], rows[1].school?.id)
+        assertEquals("https://prestolivestats.com/trsxf0cbff3yjwgx/c0usguk3709hjw7g", rows[2].statsURL)
+        assertNull(rows[2].boxscoreURL)
+
+        val mapped = FeedMapper.mapCatalog(rows, SampleData.forConference(c).schools, now, c)
+        val next = mapped.games.first { it.status == GameStatus.UPCOMING }
+        assertEquals("morningside", next.away.school.id)
+        assertEquals("NAIA Football Championship Series - Quarterfinals", next.postseason)
+        assertEquals("NAIA Football Championship Series - First Round", mapped.games.first().postseason)
+    }
+
+    @Test fun prestoSkipsCanceledAndPostponedGames() {
+        val c = Conferences.aac
+        val (rows, ids, _) = presto("presto-aac-wsoc.ics", c, "2026-08-25T00:00:00Z")
+        assertEquals(4, rows.size) // canceled and postponed games are left out
+        assertEquals("S", rows[0].type) // "Scrimmage - Younts Stadium"
+        assertEquals(ids["columbiasc"], rows[0].school?.id)
+        assertEquals(ids["bluefield"], rows[1].school?.id) // a forfeit still counts
+        assertEquals(0, rows[1].teamScore)
+        assertEquals(1, rows[1].opponentScore)
+        assertNull(rows[1].location)
+        assertEquals("Columbia, SC - Younts Stadium", rows[2].location)
+        assertEquals(ids["bryan"], rows[3].school?.id) // tentative, but scored
+        assertEquals("Bryan College, Dayton, Tenn.", rows[3].location)
     }
 
 }

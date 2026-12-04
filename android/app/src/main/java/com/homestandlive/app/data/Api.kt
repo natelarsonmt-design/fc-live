@@ -1,6 +1,7 @@
 package com.homestandlive.app.data
 
 import com.homestandlive.app.model.Conference
+import com.homestandlive.app.model.FeedPlatform
 import com.homestandlive.app.model.NewsItem
 import com.homestandlive.app.model.Sport
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +39,8 @@ object Http {
 }
 
 // MARK: - Conference site endpoints (port of FCSportsAPI in DataService.swift).
-// Every conference runs the same SIDEARM platform, so only the host changes.
+// SIDEARM sites share one set of feeds, so only the host changes; PrestoSports
+// sites are read through PrestoCalendar.
 
 object FCSportsAPI {
 
@@ -52,15 +54,24 @@ object FCSportsAPI {
      *  From the relay when it answers, else straight from the conference site. */
     suspend fun fetchCalendar(conference: Conference, now: Instant = Instant.now()): List<FeedGame>? {
         RELAY?.let { relay ->
-            Http.getText("${relay.trimEnd('/')}/calendar/${conference.id}")
-                ?.takeIf { it.trimStart().startsWith("[") }
-                ?.let { return FeedParser.parse(it) }
+            val text = Http.getText("${relay.trimEnd('/')}/calendar/${conference.id}")
+            when (conference.platform) {
+                FeedPlatform.SIDEARM ->
+                    text?.takeIf { it.trimStart().startsWith("[") }?.let { return FeedParser.parse(it) }
+                // The relay serves the sports' iCalendar feeds one after another.
+                FeedPlatform.PRESTO ->
+                    text?.takeIf { it.startsWith("BEGIN:VCALENDAR") }?.let { return prestoGames(it, conference, now) }
+            }
         }
         return fetchCalendarDirect(conference, now)
     }
 
+    private fun prestoGames(ics: String, conference: Conference, now: Instant) =
+        PrestoCalendar.feedGames(ics, conference, SampleData.forConference(conference).schools, now)
+
     /** Service quirk: `school_id` must be literal 0, never empty. */
     suspend fun fetchCalendarDirect(conference: Conference, now: Instant = Instant.now()): List<FeedGame>? {
+        if (conference.platform == FeedPlatform.PRESTO) return fetchPrestoDirect(conference, now)
         val day = DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(conference.timeZone)
         val start = day.format(now.minus(Duration.ofDays(14)))
         val end = day.format(now.plus(Duration.ofDays(28)))
@@ -71,13 +82,28 @@ object FCSportsAPI {
         return FeedParser.parse(text)
     }
 
+    /** A PrestoSports conference's sport feeds, read one at a time, at most
+     *  every 10 minutes per conference (PrestoCalendar.cached). */
+    suspend fun fetchPrestoDirect(conference: Conference, now: Instant = Instant.now()): List<FeedGame>? {
+        PrestoCalendar.cached(conference.id)?.let { return prestoGames(it, conference, now) }
+        val feeds = mutableListOf<String>()
+        for (sport in conference.prestoSports) {
+            val url = PrestoCalendar.url(sport, conference, now) ?: continue
+            Http.getText(url)?.takeIf { it.startsWith("BEGIN:VCALENDAR") }?.let { feeds.add(it) }
+        }
+        if (feeds.isEmpty()) return null
+        val text = feeds.joinToString("\r\n")
+        PrestoCalendar.store(conference.id, text)
+        return prestoGames(text, conference, now)
+    }
+
     suspend fun fetchStandingsHTML(conference: Conference, sport: Sport): String? {
         val path = conference.standingsPath(sport) ?: return null
         return Http.getText("${conference.baseURL}/standings.aspx?path=$path")
     }
 
     suspend fun fetchNews(conference: Conference): List<NewsItem>? =
-        Http.getText("${conference.baseURL}/rss.aspx")?.let { RSSParser.parse(it) }
+        Http.getText(conference.newsURL)?.let { RSSParser.parse(it) }
 
     /** Direct-stream overrides, edited in the GitHub repo (streams.json). */
     private const val STREAM_MAP =

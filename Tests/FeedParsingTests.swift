@@ -675,7 +675,8 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertEqual(Edition.conferences.map(\.id), Conferences.all.map(\.id))
         XCTAssertTrue(Edition.picksConference)
         XCTAssertEqual(Conferences.all.first?.id, "frontier")
-        XCTAssertEqual(Conferences.all.count, 9)
+        XCTAssertEqual(Conferences.all.count, 20)
+        XCTAssertEqual(Conferences.all.map(\.shortName).dropFirst(2), Conferences.all.map(\.shortName).dropFirst(2).sorted()[...])
         var names: [String: String] = [:]
         for c in Conferences.all {
             let schools = SampleData.set(for: c).schools
@@ -785,6 +786,161 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertTrue(rs.games.contains { $0.sport == .womensBasketball })
         XCTAssertTrue(rs.games.contains { $0.sport == .volleyball })
         XCTAssertFalse(rs.schools.contains { $0.id.hasPrefix("riverstates-") })
+    }
+
+    // MARK: PrestoSports (iCalendar feeds)
+
+    private func presto(_ name: String, _ c: Conference, now: String) throws -> (rows: [FeedGame], ids: [String: Int], now: Date) {
+        let ics = String(decoding: try fixture(name, "ics"), as: UTF8.self)
+        let date = ISO8601DateFormatter().date(from: now)!
+        let rows = PrestoCalendar.feedGames(from: ics, conference: c, schools: SampleData.set(for: c).schools, now: date)
+        return (rows, Dictionary(uniqueKeysWithValues: c.schoolIDs.map { ($0.value, $0.key) }), date)
+    }
+
+    func testPrestoConferencesAreComplete() {
+        let presto = Conferences.all.filter { $0.platform == .presto }
+        XCTAssertEqual(presto.map(\.id).sorted(),
+                       ["aac", "amc", "calpac", "ccac", "continental", "crossroads", "gpac", "hbcuac", "heart", "redriver", "whac"])
+        for c in presto {
+            XCTAssertFalse(c.prestoSports.isEmpty, c.id)
+            XCTAssertTrue(c.prestoSports.allSatisfy { PrestoCalendar.code(for: $0) != nil }, c.id)
+            XCTAssertTrue(c.standingsSports.isEmpty, c.id)
+            XCTAssertEqual(Set(c.schoolIDs.values), c.fullMembers.union(c.affiliates.keys), c.id)
+            XCTAssertEqual(c.newsURL.absoluteString, "https://\(c.host)/landing/headlines-featured?feed=rss_2.0")
+            XCTAssertFalse(Conferences.isConferenceSite(URL(string: "https://\(c.host)/sports/mbkb/2026-27/boxscores/x.xml")!))
+        }
+        XCTAssertEqual(Conferences.frontier.newsURL.absoluteString, "https://fcsports.org/rss.aspx")
+        XCTAssertTrue(Conferences.isConferenceSite(URL(string: "https://fcsports.org/boxscore.aspx?id=1")!))
+        XCTAssertEqual(PrestoCalendar.url(for: .mensBasketball, conference: Conferences.whac,
+                                          now: ISO8601DateFormatter().date(from: "2026-12-04T15:00:00Z")!)?.absoluteString,
+                       "https://whac.net/sports/mbkb/2026-27/schedule?print=ical")
+        XCTAssertEqual(PrestoCalendar.season(on: ISO8601DateFormatter().date(from: "2027-03-01T12:00:00Z")!,
+                                             in: TimeZone(identifier: "America/Chicago")!), "2026-27")
+        XCTAssertNil(PrestoCalendar.code(for: .mensGolf))
+        // Same game id on iOS and Android (Android's test checks the same numbers).
+        XCTAssertEqual(PrestoCalendar.stableID("licpyd8473rfgtvf@prestosports.com"), 2_110_990_980)
+        XCTAssertEqual(PrestoCalendar.stableID("1tasc4kw78zj052g@prestosports.com"), 431_181_865)
+    }
+
+    func testPrestoWHACBasketball() throws {
+        let c = Conferences.whac
+        let (rows, ids, now) = try presto("presto-whac-mbkb", c, now: "2026-11-19T00:00:00Z")
+        XCTAssertEqual(rows.count, 6)
+
+        // A date-only game away at a non-member.
+        let tba = rows[0]
+        XCTAssertEqual(tba.school?.id, ids["umd"])
+        XCTAssertEqual(tba.locationIndicator, "A")
+        XCTAssertNil(tba.opponent?.id)
+        XCTAssertEqual(tba.opponent?.title, "Cleveland State University")
+        XCTAssertEqual(tba.allDay, true)
+        XCTAssertNil(tba.dateUTC)
+        XCTAssertEqual(tba.date, "2026-11-06T00:00:00")
+        XCTAssertEqual(tba.location, "Wolstein Center (Cleveland, Ohio)")
+        XCTAssertEqual(tba.sport?.shortname, Sport.mensBasketball.calendarPath)
+
+        // A member at home: its score is the second one.
+        let home = rows[1]
+        XCTAssertEqual(home.id, 2_110_990_980)
+        XCTAssertEqual(home.school?.id, ids["rochesterchristian"])
+        XCTAssertEqual(home.locationIndicator, "H")
+        XCTAssertEqual(home.result?.teamScore?.value, 79)
+        XCTAssertEqual(home.result?.opponentScore?.value, 94)
+        XCTAssertEqual(home.opponent?.title, "Spring Arbor (MI)")
+        XCTAssertEqual(home.dateUTC, "2026-11-06T17:30:00")
+        XCTAssertEqual(home.date, "2026-11-06T12:30:00")
+        XCTAssertEqual(home.location, "Chick-Fil-A of Auburn Hills Homecoming Classic / Garth Pleasant Arena / Rochester Hills, MI")
+        XCTAssertEqual(home.result?.boxscore?.url, "/links/mrf4d2")
+        XCTAssertEqual(home.type, "R")
+        XCTAssertEqual(home.isConference, false)
+
+        // Neutral site, the event's own location.
+        XCTAssertEqual(rows[2].school?.id, ids["madonna"])
+        XCTAssertEqual(rows[2].locationIndicator, "N")
+        XCTAssertEqual(rows[2].result?.teamScore?.value, 79)
+        XCTAssertEqual(rows[2].location, "Bernie Holowicki Classic")
+
+        // Away win in overtime; "Final - OT" isn't part of the venue.
+        XCTAssertEqual(rows[3].school?.id, ids["cleary"])
+        XCTAssertEqual(rows[3].locationIndicator, "A")
+        XCTAssertEqual(rows[3].result?.teamScore?.value, 100)
+        XCTAssertEqual(rows[3].location, "Gunden Gymnasium | Goshen, IN")
+
+        // Two members: one row, a conference game. Entities decoded.
+        XCTAssertEqual(rows[4].isConference, true)
+        XCTAssertEqual(rows[4].opponent?.id, ids["ltu"])
+        XCTAssertEqual(rows[5].location, "Sturrus Sports & Fitness Center (Grand Rapids, Mich.)")
+
+        let mapped = FeedMapper.mapCatalog(rows, base: SampleData.set(for: c).schools, now: now, conference: c)
+        XCTAssertEqual(mapped.games.count, 5) // the unscored date-only game is long past
+        let game = try XCTUnwrap(mapped.games.first { $0.home.school.id == "cleary" && $0.away.school.id == "ltu" })
+        XCTAssertEqual(game.home.score, 68)
+        XCTAssertEqual(game.away.score, 85)
+        XCTAssertEqual(game.status, .finished)
+        XCTAssertTrue(game.isConference)
+        XCTAssertEqual(game.statsURL?.absoluteString, "https://whac.net/sports/mbkb/2026-27/boxscores/20261121_1tas.xml")
+        XCTAssertFalse(mapped.schools.contains { $0.id.hasPrefix("whac-") })
+        let neutral = try XCTUnwrap(mapped.games.first { $0.involves("madonna") })
+        XCTAssertEqual(neutral.home.school.name, "Union Commonwealth") // the row is Madonna's, at a neutral site
+    }
+
+    func testPrestoNamesThatContainAt() throws {
+        let c = Conferences.hbcuac
+        let (rows, ids, now) = try presto("presto-hbcuac-mbkb", c, now: "2026-11-25T00:00:00Z")
+        XCTAssertEqual(rows.count, 4)
+        XCTAssertEqual(rows[0].school?.id, ids["suno"])
+        XCTAssertEqual(rows[0].opponent?.title, "New Orleans")
+        XCTAssertEqual(rows[0].locationIndicator, "A")
+        XCTAssertEqual(rows[0].location, "Lakefront Arena")
+        XCTAssertEqual(rows[1].school?.id, ids["suno"])
+        XCTAssertEqual(rows[1].opponent?.id, ids["voorhees"])
+        XCTAssertEqual(rows[1].locationIndicator, "H")
+        XCTAssertEqual(rows[1].result?.teamScore?.value, 89)
+        XCTAssertEqual(rows[1].isConference, true)
+        XCTAssertEqual(rows[2].locationIndicator, "N")
+        XCTAssertEqual(Set([rows[2].school?.id, rows[2].opponent?.id]), Set([ids["suno"], ids["fisk"]]))
+        XCTAssertEqual(rows[3].school?.id, ids["fisk"])
+        XCTAssertEqual(rows[3].opponent?.title, "Cumberland (TN)")
+
+        let mapped = FeedMapper.mapCatalog(rows, base: SampleData.set(for: c).schools, now: now, conference: c)
+        XCTAssertEqual(mapped.games.filter { $0.status == .upcoming }.count, 2)
+        XCTAssertEqual(mapped.games.first { $0.status == .finished }?.home.school.id, "suno")
+    }
+
+    func testPrestoPlayoffs() throws {
+        let c = Conferences.gpac
+        let (rows, ids, now) = try presto("presto-gpac-fball", c, now: "2026-12-01T00:00:00Z")
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(rows[0].school?.id, ids["nwciowa"])
+        XCTAssertEqual(rows[0].type, "P")
+        XCTAssertEqual(rows[0].tournament?.title, "2026 NAIA Football Championship Series - First Round")
+        XCTAssertEqual(rows[0].location, "Adair-Austin Stadium, Wichita, Kan.")
+        XCTAssertEqual(rows[1].tournament?.title, "NAIA Football Championship Series – Second Round")
+        XCTAssertEqual(rows[1].isConference, false) // two members, but a playoff
+        XCTAssertEqual(rows[1].school?.id, ids["morningside"])
+        XCTAssertEqual(rows[2].media?.stats?.url, "https://prestolivestats.com/trsxf0cbff3yjwgx/c0usguk3709hjw7g")
+        XCTAssertNil(rows[2].result?.boxscore)
+
+        let mapped = FeedMapper.mapCatalog(rows, base: SampleData.set(for: c).schools, now: now, conference: c)
+        let next = try XCTUnwrap(mapped.games.first { $0.status == .upcoming })
+        XCTAssertEqual(next.away.school.id, "morningside")
+        XCTAssertEqual(next.postseason, "NAIA Football Championship Series - Quarterfinals")
+        XCTAssertEqual(mapped.games.first?.postseason, "NAIA Football Championship Series - First Round")
+    }
+
+    func testPrestoSkipsCanceledAndPostponedGames() throws {
+        let c = Conferences.aac
+        let (rows, ids, _) = try presto("presto-aac-wsoc", c, now: "2026-08-25T00:00:00Z")
+        XCTAssertEqual(rows.count, 4) // canceled and postponed games are left out
+        XCTAssertEqual(rows[0].type, "S") // "Scrimmage - Younts Stadium"
+        XCTAssertEqual(rows[0].school?.id, ids["columbiasc"])
+        XCTAssertEqual(rows[1].school?.id, ids["bluefield"]) // a forfeit still counts
+        XCTAssertEqual(rows[1].result?.teamScore?.value, 0)
+        XCTAssertEqual(rows[1].result?.opponentScore?.value, 1)
+        XCTAssertNil(rows[1].location)
+        XCTAssertEqual(rows[2].location, "Columbia, SC - Younts Stadium")
+        XCTAssertEqual(rows[3].school?.id, ids["bryan"]) // tentative, but scored
+        XCTAssertEqual(rows[3].location, "Bryan College, Dayton, Tenn.")
     }
 
 }

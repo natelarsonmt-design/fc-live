@@ -214,16 +214,27 @@ enum FCSportsAPI {
     /// All games for every sport and school: two weeks back, four weeks out.
     /// From the relay when it answers, else straight from the conference site.
     static func fetchCalendar(conference: Conference = Conferences.frontier, now: Date = Date()) async throws -> [FeedGame] {
-        if let relay,
-           let data = try? await fetch(relay.appending(path: "calendar/\(conference.id)")),
-           let games = try? JSONDecoder().decode([FeedGame].self, from: data) {
-            return games
+        if let relay, let data = try? await fetch(relay.appending(path: "calendar/\(conference.id)")) {
+            switch conference.platform {
+            case .sidearm:
+                if let games = try? JSONDecoder().decode([FeedGame].self, from: data) { return games }
+            case .presto:
+                // The relay serves the sports' iCalendar feeds one after another.
+                let text = String(decoding: data, as: UTF8.self)
+                if text.hasPrefix("BEGIN:VCALENDAR") { return prestoGames(text, conference: conference, now: now) }
+            }
         }
         return try await fetchCalendarDirect(conference: conference, now: now)
     }
 
+    private static func prestoGames(_ ics: String, conference: Conference, now: Date) -> [FeedGame] {
+        PrestoCalendar.feedGames(from: ics, conference: conference,
+                                 schools: SampleData.set(for: conference).schools, now: now)
+    }
+
     /// Note the service quirk: `school_id` must be literal 0, never empty.
     static func fetchCalendarDirect(conference: Conference, now: Date = Date()) async throws -> [FeedGame] {
+        if conference.platform == .presto { return try await fetchPrestoDirect(conference: conference, now: now) }
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd"
@@ -243,6 +254,25 @@ enum FCSportsAPI {
         return try JSONDecoder().decode([FeedGame].self, from: data)
     }
 
+    /// A PrestoSports conference's sport feeds, read one at a time, at most
+    /// every 10 minutes per conference (PrestoCalendar.cache).
+    static func fetchPrestoDirect(conference: Conference, now: Date = Date()) async throws -> [FeedGame] {
+        if let cached = PrestoCalendar.cache.text(for: conference.id) {
+            return prestoGames(cached, conference: conference, now: now)
+        }
+        var feeds: [String] = []
+        for sport in conference.prestoSports {
+            guard let url = PrestoCalendar.url(for: sport, conference: conference, now: now),
+                  let data = try? await fetch(url) else { continue }
+            let text = String(decoding: data, as: UTF8.self)
+            if text.hasPrefix("BEGIN:VCALENDAR") { feeds.append(text) }
+        }
+        guard !feeds.isEmpty else { throw URLError(.badServerResponse) }
+        let text = feeds.joined(separator: "\r\n")
+        PrestoCalendar.cache.store(text, for: conference.id)
+        return prestoGames(text, conference: conference, now: now)
+    }
+
     /// Conference standings page for one sport (HTML, parsed by StandingsParser).
     static func fetchStandingsHTML(conference: Conference = Conferences.frontier, sport: Sport) async throws -> String {
         guard let path = conference.standingsPath(for: sport) else { throw URLError(.unsupportedURL) }
@@ -253,9 +283,9 @@ enum FCSportsAPI {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// News via the site's RSS archive (PrestoSports standard).
+    /// News via the site's RSS feed (Conference.newsURL).
     static func fetchNews(conference: Conference = Conferences.frontier) async throws -> [NewsItem] {
-        let data = try await fetch(conference.baseURL.appending(path: "rss.aspx"))
+        let data = try await fetch(conference.newsURL)
         return RSSParser.parse(data: data)
     }
 

@@ -54,6 +54,7 @@ import com.homestandlive.app.data.SampleData
 import com.homestandlive.app.data.SidearmLiveStats
 import com.homestandlive.app.model.Conferences
 import com.homestandlive.app.model.Edition
+import com.homestandlive.app.model.FeedPlatform
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
 import com.homestandlive.app.model.GameTeamSide
@@ -97,7 +98,10 @@ private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onP
     LaunchedEffect(game.id) {
         val url = game.statsURL
         if (game.status == GameStatus.FINISHED && url != null &&
-            runCatching { URI(url).host }.getOrNull()?.let { h -> Conferences.all.any { h.endsWith(it.host) } } == true && url.contains("boxscore")
+            // SIDEARM box scores only: PrestoSports box scores are web pages.
+            runCatching { URI(url).host }.getOrNull()?.let { h ->
+                Conferences.all.any { it.platform == FeedPlatform.SIDEARM && h.endsWith(it.host) }
+            } == true && url.contains("boxscore")
         ) box = FCSportsAPI.fetchBoxScore(url)
     }
     // SIDEARM live stats now, then every 20 s while the game is on.

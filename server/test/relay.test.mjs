@@ -11,14 +11,26 @@ const src = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8')
     'class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }');
 const relay = await import('data:text/javascript,' + encodeURIComponent(src));
 
+/** A Durable Object's storage, alarms only. */
+function fakeStorage() {
+  let alarm = null;
+  return {
+    getAlarm: async () => alarm,
+    setAlarm: async (t) => { alarm = t; },
+    deleteAlarm: async () => { alarm = null; },
+    get alarm() { return alarm; },
+  };
+}
+
 /** A fake `env.CALENDAR`: one object per conference name, like Cloudflare. */
 function fakeEnv() {
   const objects = new Map();
   return {
+    objects,
     CALENDAR: {
       idFromName: (n) => n,
       get: (n) => {
-        if (!objects.has(n)) objects.set(n, new relay.CalendarRelay({}, {}));
+        if (!objects.has(n)) objects.set(n, new relay.CalendarRelay({ storage: fakeStorage() }, {}));
         const o = objects.get(n);
         return { fetch: (url) => o.fetch(new Request(url)) };
       },
@@ -107,32 +119,178 @@ test('only relays known conferences', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('relays exactly the conferences the apps offer, same host and time zone', () => {
+/** PrestoSports codes for the apps' sport names (PrestoCalendar.code). */
+const PRESTO_CODES = {
+  football: 'fball', mensBasketball: 'mbkb', womensBasketball: 'wbkb', volleyball: 'wvball',
+  mensSoccer: 'msoc', womensSoccer: 'wsoc', baseball: 'bsb', softball: 'sball',
+};
+const swiftCase = (kt) => kt.toLowerCase().replace(/_([a-z])/g, (_, c) => c.toUpperCase()); // MENS_SOCCER → mensSoccer
+
+test('relays exactly the conferences the apps offer: host, time zone, platform, sports', () => {
   const files = ['Shared/Conference.swift', 'android/app/src/main/java/com/homestandlive/app/model/Conference.kt'];
   for (const file of files) {
     const app = readFileSync(new URL('../../' + file, import.meta.url), 'utf8');
-    const found = [...app.matchAll(/\bid\s*[:=]\s*"([a-z]+)",[\s\S]*?\bhost\s*[:=]\s*"([^"]+)",[\s\S]*?(?:TimeZone\(identifier: |ZoneId\.of\()"([^"]+)"/g)];
-    const confs = Object.fromEntries(found.map(([, id, host, timeZone]) => [id, { host, timeZone }]));
+    const blocks = app.split(/(?:static let|val) [a-z]+ = Conference\(/).slice(1);
+    const confs = {};
+    for (const b of blocks) {
+      const [, id] = b.match(/\bid\s*[:=]\s*"([a-z]+)"/);
+      const [, host] = b.match(/\bhost\s*[:=]\s*"([^"]+)"/);
+      const [, timeZone] = b.match(/(?:TimeZone\(identifier: |ZoneId\.of\()"([^"]+)"/);
+      confs[id] = { host, timeZone };
+      if (/platform\s*[:=]\s*(\.presto|FeedPlatform\.PRESTO)/.test(b)) {
+        const list = b.match(/prestoSports\s*[:=]\s*(?:\[|listOf\()([^\])]*)/)[1];
+        const sports = [...list.matchAll(/(?:\.|Sport\.)([A-Za-z_]+)/g)].map(([, s]) => PRESTO_CODES[s.includes('_') || s === s.toUpperCase() ? swiftCase(s) : s]);
+        Object.assign(confs[id], { platform: 'presto', sports });
+      }
+    }
     assert.deepEqual(confs, relay.CONFERENCES, file);
   }
-  assert.equal(Object.keys(relay.CONFERENCES).length, 9);
+  assert.equal(Object.keys(relay.CONFERENCES).length, 20);
+  assert.equal(Object.values(relay.CONFERENCES).filter((c) => c.platform === 'presto').length, 11);
 });
 
 test('serves every conference id and nothing else', async () => {
   const calls = mockSite();
   const env = fakeEnv();
-  for (const id of Object.keys(relay.CONFERENCES)) {
-    assert.equal((await get(env, '/calendar/' + id)).status, 200, id);
+  for (const [id, conf] of Object.entries(relay.CONFERENCES)) {
+    // PrestoSports conferences start reading by alarm and say so meanwhile.
+    assert.equal((await get(env, '/calendar/' + id)).status, conf.platform === 'presto' ? 503 : 200, id);
   }
-  assert.equal(calls.length, Object.keys(relay.CONFERENCES).length);
+  assert.equal(calls.length, Object.values(relay.CONFERENCES).filter((c) => c.platform !== 'presto').length);
   assert.ok(calls.some((u) => u.startsWith('https://thesunconference.com/services/responsive-calendar.ashx?')));
   assert.equal((await get(env, '/calendar/naia')).status, 404);
+});
+
+// ---- PrestoSports ----
+
+test('builds the PrestoSports feed URL for the season', () => {
+  const whac = relay.CONFERENCES.whac;
+  assert.equal(relay.prestoURL(whac, 'mbkb', new Date('2026-12-04T15:00:00Z')),
+    'https://whac.net/sports/mbkb/2026-27/schedule?print=ical');
+  assert.equal(relay.prestoURL(whac, 'bsb', new Date('2027-03-01T15:00:00Z')),
+    'https://whac.net/sports/bsb/2026-27/schedule?print=ical');
+  assert.equal(relay.season('America/Detroit', new Date('2027-07-01T12:00:00Z')), '2027-28');
+});
+
+/** Runs a PrestoSports conference's alarms on a fake clock until it stops. */
+async function walk(env, id, start, { maxSteps = 50 } = {}) {
+  const realNow = Date.now;
+  let now = start;
+  Date.now = () => now;
+  try {
+    const obj = env.objects.get(id);
+    for (let i = 0; i < maxSteps && obj.ctx.storage.alarm != null; i++) {
+      now = Math.max(now, obj.ctx.storage.alarm);
+      await obj.ctx.storage.deleteAlarm();
+      await obj.alarm();
+    }
+    return now;
+  } finally {
+    Date.now = realNow;
+  }
+}
+
+function mockPresto({ missing = [] } = {}) {
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push({ url: String(url), at: Date.now() });
+    const code = String(url).match(/\/sports\/([a-z]+)\//)[1];
+    if (missing.includes(code)) return new Response('Not found', { status: 404 });
+    return new Response('BEGIN:VCALENDAR\r\nX-WR-CALNAME:' + code + '\r\nEND:VCALENDAR\r\n', {
+      headers: { 'content-type': 'text/calendar' },
+    });
+  };
+  return calls;
+}
+
+test('PrestoSports: reads one feed at a time, 10.5 s apart, then serves them all', async () => {
+  const calls = mockPresto({ missing: ['bsb', 'sball'] });
+  const env = fakeEnv();
+  const t0 = Date.now();
+  const first = await get(env, '/calendar/gpac');
+  assert.equal(first.status, 503);
+  assert.equal(calls.length, 0); // the request itself reads nothing
+
+  const sports = relay.CONFERENCES.gpac.sports;
+  const end = await walk(env, 'gpac', t0, { maxSteps: sports.length }); // the first pass
+  assert.equal(calls.length, sports.length);
+  assert.deepEqual(calls.map((c) => c.url.match(/\/sports\/([a-z]+)\//)[1]), sports);
+  for (let i = 1; i < calls.length; i++) {
+    assert.ok(calls[i].at - calls[i - 1].at >= relay.CRAWL_DELAY_MS, 'crawl delay between requests');
+  }
+  assert.ok(calls.every((c) => c.url.startsWith('https://gpacsports.com/sports/') && c.url.endsWith('/schedule?print=ical')));
+
+  const realNow = Date.now;
+  Date.now = () => end + 1000;
+  try {
+    const res = await get(env, '/calendar/gpac');
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /^text\/calendar/);
+    const body = await res.text();
+    assert.equal(body.match(/BEGIN:VCALENDAR/g).length, sports.length - 2); // no baseball/softball season yet
+    assert.ok(body.includes('X-WR-CALNAME:mbkb') && !body.includes('X-WR-CALNAME:bsb'));
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('PrestoSports: rereads feeds while people ask, stops when they stop', async () => {
+  const calls = mockPresto();
+  const env = fakeEnv();
+  const t0 = Date.now();
+  await get(env, '/calendar/whac');
+  await walk(env, 'whac', t0, { maxSteps: 200 });
+  const n = relay.CONFERENCES.whac.sports.length;
+  // Nobody asked again: after the first pass it keeps each feed fresh until
+  // the idle window closes, then stops for good.
+  assert.ok(calls.length >= n, 'first pass');
+  const last = calls[calls.length - 1].at;
+  assert.ok(last - t0 <= relay.PRESTO_IDLE_MS + relay.CRAWL_DELAY_MS, 'stops after the idle window');
+  assert.equal(env.objects.get('whac').ctx.storage.alarm, null);
+  // Each feed is read at most once per PRESTO_FRESH_MS.
+  for (const code of relay.CONFERENCES.whac.sports) {
+    const at = calls.filter((c) => c.url.includes('/sports/' + code + '/')).map((c) => c.at);
+    for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= relay.PRESTO_FRESH_MS, code);
+  }
+});
+
+test('PrestoSports: a failed feed keeps its last copy and is retried after a minute', async () => {
+  let fail = false;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push({ url: String(url), at: Date.now() });
+    if (fail && String(url).includes('/mbkb/')) return new Response('<html>500 Servlet Exception</html>', { status: 500 });
+    return new Response('BEGIN:VCALENDAR\r\nX-WR-CALNAME:' + String(url).match(/\/sports\/([a-z]+)\//)[1] + '\r\nEND:VCALENDAR\r\n');
+  };
+  const env = fakeEnv();
+  const t0 = Date.now();
+  await get(env, '/calendar/hbcuac');
+  const obj = env.objects.get('hbcuac');
+  const realNow = Date.now;
+  let now = await walk(env, 'hbcuac', t0, { maxSteps: relay.CONFERENCES.hbcuac.sports.length });
+  fail = true;
+  Date.now = () => now;
+  try {
+    now += relay.PRESTO_FRESH_MS + 1;
+    obj.lastAsked = now;
+    await obj.readNextFeed(); // the stalest feed is mbkb, read first
+    const kept = obj.feeds.get('mbkb');
+    assert.equal(kept.retry, true);
+    assert.ok(kept.body.includes('X-WR-CALNAME:mbkb'), 'keeps the last good copy');
+    assert.equal(obj.dueAt('mbkb'), kept.at + relay.PRESTO_RETRY_MS);
+    const res = await get(env, '/calendar/hbcuac');
+    assert.equal(res.status, 200);
+    assert.ok((await res.text()).includes('X-WR-CALNAME:mbkb'));
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test('live: each conference calendar comes through', { skip: !process.env.LIVE }, async () => {
   globalThis.fetch = realFetch;
   const env = fakeEnv();
-  for (const id of Object.keys(relay.CONFERENCES)) {
+  // SIDEARM only: a PrestoSports walk takes 10.5 s per sport by design.
+  for (const id of Object.keys(relay.CONFERENCES).filter((c) => relay.CONFERENCES[c].platform !== 'presto')) {
     const res = await get(env, '/calendar/' + id);
     assert.equal(res.status, 200, id);
     const rows = JSON.parse(await res.text());

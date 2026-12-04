@@ -33,6 +33,9 @@ script policy blocks `npx.ps1`).
 ## Add a conference
 
 Add it to `CONFERENCES` in src/index.js (host + time zone), same id as the apps.
+PrestoSports conferences also list `platform: 'presto'` and their sport codes;
+the relay reads their iCalendar feeds one at a time by alarm (10.5 s apart, as
+their `robots.txt` asks) and serves them together as `text/calendar`.
 The NAIA conferences between `BEGIN NAIA` and `END NAIA` are generated: edit
 `tools/naia/data.mjs` and run `node tools/naia/generate.mjs`, which updates
 the apps too. A test checks that the relay and both apps list the same
