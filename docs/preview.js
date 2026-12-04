@@ -86,6 +86,11 @@
     cascade: { name: 'Cascade Collegiate Conference', short: 'Cascade', abbr: 'CCC', color: '#2E7D5B', region: 'Oregon · Washington · Idaho' }
   };
   const CONF_ORDER = ['frontier', 'cascade'];
+  // What the store version offers (Edition in Shared/Conference.swift):
+  // the Frontier only for now, so launch goes straight to Home and there is
+  // no conference switch. Add conferences here and the wheel comes back.
+  const EDITION = ['frontier'];
+  const PICKS = EDITION.length > 1;
 
   const DATA = {
     // Football is in the NAIA playoffs, so it leads Home (as Spotlight ranks it in the app).
@@ -388,7 +393,7 @@
     return navBar(confBtn(), '<span class="lock"><img src="assets/mark.png" alt=""><span>Homestand<b>LIVE</b></span></span>', apBtn()) +
       '<div class="scroll"><div class="flow">' +
       '<div class="pad">' + heroCard(D.hero) + '</div>' +
-      '<div class="pad"><button class="confline" data-act="pick">' + CONF[conf].name.toUpperCase() + '</button></div>' +
+      '<div class="pad"><button class="confline"' + (PICKS ? ' data-act="pick"' : ' tabindex="-1"') + '>' + CONF[conf].name.toUpperCase() + '</button></div>' +
       '<div class="pad">' + hint() + '</div>' +
       hrow('live', 'Live Now', D.live) +
       hrow('playoffs', D.playoffsTitle, D.playoffs) +
@@ -953,7 +958,8 @@
   // ---------- splash ----------
 
   // Same opening as the app: the home plate alone for two seconds, then a
-  // bass boom as the camera zooms through it into the conference selector.
+  // bass boom as the camera zooms through it into Home (or the conference
+  // selector, once the edition offers more than one conference).
   // Browsers only allow the sound after the visitor clicks, so the boom
   // plays when they start the tour.
   const splash = $('#splash');
@@ -981,17 +987,19 @@
   // conference on the wheel. Tap a row to bring it to the middle; tap the
   // middle row (or Go) to open it.
   const ROW = 72;
-  const WHEEL = CONF_ORDER.concat(['more']);
+  const WHEEL = EDITION.concat(['more']);
   const favConf = new Set();
   let wheelSel = 'frontier';
 
   const confBadge = (c, size) => '<span class="cbadge" style="width:' + size + 'px;height:' + size + 'px;font-size:' +
     Math.round(size * 0.3) + 'px;background:' + CONF[c].color + '">' + CONF[c].abbr + '</span>';
-  const confBtn = () => '<button class="confbtn" data-act="pick" aria-label="Switch conference, now ' + CONF[conf].short + '">' +
-    confBadge(conf, 30) + IC.chevd + '</button>';
+  const confBtn = () => (PICKS
+    ? '<button class="confbtn" data-act="pick" aria-label="Switch conference, now ' + CONF[conf].short + '">' +
+      confBadge(conf, 30) + IC.chevd + '</button>'
+    : '<span class="confbtn" aria-label="' + CONF[conf].name + '">' + confBadge(conf, 30) + '</span>');
 
   function pickerHTML() {
-    const favs = CONF_ORDER.filter((c) => favConf.has(c));
+    const favs = EDITION.filter((c) => favConf.has(c));
     const row = (c) => (c === 'more'
       ? '<div class="wrow more" data-c="more" data-act="wheel:more"><span>More NAIA conferences coming soon</span></div>'
       : '<div class="wrow" data-c="' + c + '" data-act="wheel:' + c + '">' + confBadge(c, 40) +
@@ -1114,7 +1122,7 @@
     tab = '';
     setTab('home');
     syncAirPlay();
-    showPicker();
+    if (PICKS) showPicker();
   }
 
   async function runTour() {
@@ -1146,15 +1154,20 @@
       await wait(2000);
       zoomSplash();
       await wait(1000);
-      const wrow = (c) => $('#picker .wrow[data-c="' + c + '"]');
-      say('First, pick your conference. Spin the wheel through every conference we cover.');
-      await wait(2400);
-      await tap(wrow('cascade'), 1500);
-      say('Star the ones you follow and they sit on top, one tap away.');
-      await tap($('#picker .wrow[data-c="cascade"] .wstar'), 1800);
-      await tap(wrow('frontier'), 1300);
-      say('Let’s start with the Frontier Conference.');
-      await tap($('#picker .gobtn'), 1400);
+      if (PICKS) {
+        const wrow = (c) => $('#picker .wrow[data-c="' + c + '"]');
+        say('First, pick your conference. Spin the wheel through every conference we cover.');
+        await wait(2400);
+        await tap(wrow(EDITION[1]), 1500);
+        say('Star the ones you follow and they sit on top, one tap away.');
+        await tap($('#picker .wrow[data-c="' + EDITION[1] + '"] .wstar'), 1800);
+        await tap(wrow('frontier'), 1300);
+        say('Let’s start with the Frontier Conference.');
+        await tap($('#picker .gobtn'), 1400);
+      } else {
+        say('Straight into the Frontier Conference.');
+        await wait(1800);
+      }
       say(D.heroLine);
       await wait(3800);
       const hs = scrollOf(roots.home);
@@ -1205,12 +1218,17 @@
       say('Star your teams in My Teams, and they come first on Home and Scores.');
       await tap(stage.querySelector('.tab[data-act="tab:teams"]'), 3200);
       await tap(stage.querySelector('.tab[data-act="tab:home"]'), 900);
-      say('Switch conferences any time with the badge at the top left.');
-      await tap(roots.home.querySelector('.confbtn'), 1700);
-      say('Your starred conference is waiting on top. Here’s the Cascade.');
-      await tap($('#picker .favchip'), 1500);
-      say(D.heroLine);
-      await wait(3400);
+      if (PICKS) {
+        say('Switch conferences any time with the badge at the top left.');
+        await tap(roots.home.querySelector('.confbtn'), 1700);
+        say('Your starred conference is waiting on top.');
+        await tap($('#picker .favchip'), 1500);
+        say(D.heroLine);
+        await wait(3400);
+      } else {
+        say('More NAIA conferences are coming next.');
+        await wait(2600);
+      }
       say('That’s the tour. Now it’s your turn: tap, scroll, and try AirPlay.');
     } catch (err) {
       if (err !== STOP) throw err;
@@ -1232,7 +1250,7 @@
   updateButton();
   if (reduceMotion) {
     hideSplash();
-    say('Pick a conference, then tap and scroll like you would on your phone. Or start the guided tour.');
+    say((PICKS ? 'Pick a conference, then tap' : 'Tap') + ' and scroll like you would on your phone. Or start the guided tour.');
   } else {
     say('Starting the guided tour…');
   }
