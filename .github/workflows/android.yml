@@ -24,8 +24,11 @@ jobs:
           gradle-version: "8.11.1"
 
       # Every build is signed with the same test key (repo secret
-      # ANDROID_DEBUG_KEYSTORE_B64), so a new APK installs over the old one.
-      # Without the secret, Gradle makes a throwaway key as before.
+      # ANDROID_DEBUG_KEYSTORE_B64, a PKCS12 file: alias androiddebugkey,
+      # passwords "android"), so a new APK installs over the old one.
+      # app/build.gradle.kts reads it from HOMESTAND_TEST_KEYSTORE (Gradle
+      # ignored a copy in ~/.android and made a throwaway key). Without the
+      # secret, Gradle makes a throwaway key as before.
       - name: Use the fixed test signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
@@ -34,8 +37,8 @@ jobs:
             echo "::warning::ANDROID_DEBUG_KEYSTORE_B64 not set; this APK gets a one-off key and won't update over older installs"
             exit 0
           fi
-          mkdir -p ~/.android
-          echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/test.keystore"
+          echo "HOMESTAND_TEST_KEYSTORE=$RUNNER_TEMP/test.keystore" >> "$GITHUB_ENV"
 
       - name: Unit tests (same fixtures as the Apple tests)
         working-directory: android

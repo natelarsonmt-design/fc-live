@@ -18,6 +18,21 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        // CI passes the shared test key (repo secret ANDROID_DEBUG_KEYSTORE_B64)
+        // as a file, so every debug and staging APK is signed the same way and
+        // installs over the last one. Without it, the usual local debug key.
+        getByName("debug") {
+            System.getenv("HOMESTAND_TEST_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { path ->
+                storeFile = file(path)
+                storeType = "pkcs12"
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
