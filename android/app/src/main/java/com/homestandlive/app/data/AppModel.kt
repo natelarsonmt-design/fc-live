@@ -156,7 +156,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val order = conference.standingsSports.sortedByDescending { it.prominence * it.seasonPhase(now).weight }
         val tables = order.map { sport ->
             async {
-                FCSportsAPI.fetchStandingsHTML(conference, sport)?.let { StandingsParser.parse(it, sport, _state.value.schools) }
+                FCSportsAPI.fetchStandingsHTML(conference, sport)?.let { StandingsParser.parse(it, sport, _state.value.schools, conference) }
             }
         }.awaitAll().filterNotNull()
         if (tables.isEmpty()) return@coroutineScope

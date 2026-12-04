@@ -1,0 +1,119 @@
+# NAIA conferences in HomestandLIVE
+
+The all-NAIA edition (branch `all-naia`) offers every NAIA conference whose
+site runs on **SIDEARM**, the platform the apps' feed code reads: the calendar
+JSON (`/services/responsive-calendar.ashx`), the standings pages
+(`/standings.aspx?path=…`) and the news RSS (`/rss.aspx`).
+
+The 2026-27 list comes from the NAIA's *2026-2027 Member Institutions By
+Conference* (last modified 9/17/26): 20 conferences, 233 schools. Each site
+was checked on 2026-12-04. Its `robots.txt` was read first, then one
+homepage, one calendar request, one RSS request and one standings page per
+sport, 3 seconds apart. Sites on other platforms got only their `robots.txt`
+read; nothing tried to get past a refusal.
+
+## All 20 conferences
+
+| Conference | Site | Platform | Calendar | Standings | News | `robots.txt` on `/services/` | Members | Status |
+|---|---|---|---|---|---|---|---|---|
+| Frontier Conference | fcsports.org | SIDEARM | ✅ | ✅ | ✅ | Disallowed for all user agents | 12 | **Added** (store version 1) |
+| American Midwest Conference | amcsportsonline.com | PrestoSports | – | – | – | No `/services/` rule; `Crawl-delay: 10` | 10 | Unsupported: PrestoSports |
+| Appalachian Athletic Conference | aacsports.com | PrestoSports | – | – | – | No `/services/` rule; `Crawl-delay: 10` | 14 | Unsupported: PrestoSports |
+| California Pacific Conference | calpacathletics.com | PrestoSports | – | – | – | No `/services/` rule; `Crawl-delay: 10` | 5 | Unsupported: PrestoSports |
+| Cascade Collegiate Conference | cascadeconference.org | SIDEARM | ✅ | ✅ | ✅ | Disallowed for all user agents | 13 | **Added** |
+| Chicagoland Collegiate Athletic Conference | ccacsports.com | PrestoSports | – | – | – | No `/services/` rule; `Crawl-delay: 10` | 11 | Unsupported: PrestoSports |
+| Continental Athletic Conference (independents) | continentalathletics.com | PrestoSports | – | – | – | No `/services/` rule; `Crawl-delay: 10` | 14 | Unsupported: PrestoSports |
+| Crossroads League | crossroadsleague.com | PrestoSports | – | – | – | No `/services/` rule; `Crawl-delay: 10` | 10 | Unsupported: PrestoSports |
+| Great Plains Athletic Conference | gpacsports.com | PrestoSports | – | – | – | No `/services/` rule; `Crawl-delay: 10` | 12 | Unsupported: PrestoSports |
+| Great Southwest Athletic Conference | gsacsports.org | SIDEARM | ✅ 154 rows | ✅ 7 sports | ✅ | Disallowed for all user agents | 11 | **Added** |
+| HBCU Athletic Conference | hbcuac.org | PrestoSports | – | – | – | No `/services/` rule; `Crawl-delay: 10` | 16 | Unsupported: PrestoSports |
+| Heart of America Athletic Conference | heartofamericaconference.com | PrestoSports | – | – | – | No `/services/` rule; `Crawl-delay: 10` | 16 | Unsupported: PrestoSports |
+| Kansas Collegiate Athletic Conference | kcacsports.com | SIDEARM | ✅ 206 rows | ✅ 8 sports | ✅ | Disallowed for all user agents | 14 | **Added** |
+| Mid-South Conference | mid-southconference.org | SIDEARM | ✅ 176 rows | ✅ 8 sports | ✅ | Disallowed for all user agents | 7 | **Added** |
+| Red River Athletic Conference | redriverconference.com | PrestoSports | – | – | – | No `/services/` rule; `Crawl-delay: 10` | 11 | Unsupported: PrestoSports |
+| River States Conference | riverstatesconference.com | SIDEARM | ✅ 152 rows | ✅ 7 sports | ✅ | Disallowed for all user agents | 10 | **Added** |
+| Sooner Athletic Conference | soonerathletic.org | SIDEARM | ✅ 158 rows | ✅ 8 sports | ✅ | Disallowed for all user agents | 12 | **Added** |
+| Southern States Athletic Conference | ssacsports.com | SIDEARM | ✅ 220 rows | ✅ 7 sports | ✅ | Disallowed for all user agents | 15 | **Added** |
+| The Sun Conference | thesunconference.com | SIDEARM | ✅ 164 rows | ✅ 9 sports | ✅ | Disallowed for all user agents | 10 | **Added** |
+| Wolverine-Hoosier Athletic Conference | whac.net | PrestoSports | – | – | – | No `/services/` rule; `Crawl-delay: 10` | 10 | Unsupported: PrestoSports |
+
+Members are the NAIA's 2026-27 counts. Calendar rows are for 20 Nov – 1 Jan.
+The Mid-States Football Association (mid-statesfootball.org, football only)
+is not on the NAIA's list and also runs on PrestoSports.
+
+**SIDEARM `robots.txt`**: all 9 SIDEARM sites serve the same stock file. Its
+`User-agent: *` section disallows `/services/` (and `/images/`, `/documents/`,
+`/admin/`, …), so the calendar service is off limits to crawlers without
+permission. It has no `Crawl-delay` for generic clients; the only delays (2–30 s)
+are for named bots. Standings pages and `rss.aspx` are allowed.
+
+**PrestoSports `robots.txt`** ("Managed by PrestoSports"): `Crawl-delay: 10`
+for every user agent and no `/services/` rule. The apps can't read these
+sites: PrestoSports has none of the SIDEARM feeds, and it answers 403 to
+automated requests. Only their `robots.txt` was read.
+
+## What the apps show for each added conference
+
+The conferences come from one table, `tools/naia/data.mjs`. Run
+`node tools/naia/generate.mjs` to write it into the apps and the relay.
+
+| Conference | Full members | Affiliates shown | Standings | Site quirks the apps handle |
+|---|---|---|---|---|
+| Great Southwest (GSAC) | 11 (Arizona Christian, Benedictine Mesa, Embry-Riddle, Hope International, La Sierra, Life Pacific, The Master's, Nevada State, Ottawa (Ariz.), Park Gilbert, Soka) | – | M/W basketball, volleyball, M/W soccer, baseball, softball | Standings menu is hidden but the pages exist; logo before each name; marks `-- xyz`, ranks `[#7]` |
+| Kansas Collegiate (KCAC) | 14 | – (associates play swimming and flag football) | Football, M/W basketball, volleyball, M/W soccer, baseball, softball | Sport codes `mwres`, `wwrestling`, `mitrackfield`; full school names in the feed |
+| Mid-South (MSC) | 7 | Wrestling: Brewton-Parker, Indiana Tech, Life, Lourdes, Midway, Montreat, Rio Grande, Rochester Christian | Football, M/W basketball, volleyball, M/W soccer, baseball, softball | Names like "Bethel University (Tenn.)" |
+| River States (RSC) | 10 | – (affiliates play men's volleyball) | M/W basketball, volleyball, M/W soccer, baseball, softball | Codes `wbb`, `wvb` (calendar and standings); feed says "Indiana University East", standings say "IU East" |
+| Sooner (SAC) | 12 | Football: Arkansas Baptist, Louisiana Christian, Ottawa (Ariz.), Texas College. Wrestling: Jarvis Christian, Missouri Baptist | Football, M/W basketball, volleyball, M/W soccer, baseball, softball | Code `wwrest`; marks `X Y`; win % between the record columns |
+| Southern States (SSAC) | 15 | Wrestling: Keiser, New College of Florida, Southeastern, St. Thomas (Fla.) | M/W basketball, volleyball, M/W soccer, baseball, softball | Codes `vball`, `mwrestling`; soccer standings show points and conference record only |
+| The Sun | 10 | Beach volleyball: Brenau, Loyola (La.), Mobile, Spartanburg Methodist, Truett McConnell, William Carey. Football: Thomas (Ga.) | Football, volleyball, beach volleyball, M/W basketball, M/W soccer, baseball, softball | Codes `fb`, `vball`, `beachvolleyball` |
+
+A school in two conferences is one school in the apps (Life, Mobile, William
+Carey, Loyola, Thomas, Brewton-Parker, Midway, Rio Grande, Ottawa (Ariz.),
+Arizona Christian, …), so a favorite follows it everywhere.
+
+**Not shown yet**: sports outside the apps' `Sport` list are dropped. These
+are swimming (GSAC, KCAC, Sun), bowling (SSAC, Mid-South), men's volleyball
+(Mid-South, River States), women's flag football, lacrosse, tennis and
+esports. Adding them is a separate change to the `Sport` enum on both
+platforms.
+
+**School colors** for the new schools are their published colors,
+approximate. The GSAC and Sooner feeds send real colors and override them;
+the other five sites send black placeholders, which the apps now ignore.
+Logos always come from the feeds.
+
+## Before these conferences ship
+
+1. **Written permission from each conference.** Every SIDEARM site's
+   `robots.txt` disallows `/services/`, where the calendar lives. That covers
+   Frontier and Cascade (requests already under way) and the seven new ones:
+   - Great Southwest Athletic Conference (gsacsports.org)
+   - Kansas Collegiate Athletic Conference (kcacsports.com)
+   - Mid-South Conference (mid-southconference.org)
+   - River States Conference (riverstatesconference.com)
+   - Sooner Athletic Conference (soonerathletic.org)
+   - Southern States Athletic Conference (ssacsports.com)
+   - The Sun Conference (thesunconference.com)
+
+   Ask each for permission for the relay (at most one calendar request a
+   minute, only while someone uses the app) and for the apps' standings and
+   RSS reads. Use support@homestandlive.com as the contact. A conference that
+   says no comes out of `tools/naia/data.mjs` and `Conferences.all`.
+2. **Deploy the relay** (`server/`, `npx.cmd wrangler deploy` in PowerShell)
+   so `/calendar/<id>` answers for the seven new ids. Until then the apps
+   fall back to each conference site directly.
+3. **Turn the edition on**: in `Shared/Conference.swift` and
+   `android/.../model/Conference.kt`, `Edition.conferences` is
+   `Conferences.all` on this branch and `[Conferences.frontier]` on `main`.
+4. Optional: check the approximate school colors in `tools/naia/data.mjs`.
+
+## Found along the way
+
+- **Cascade has 13 members in 2026-27** on the NAIA's list. Trinity Western
+  and the University of British Columbia (both B.C.) are new, but the apps'
+  Cascade definition still lists 11. This branch doesn't change Cascade.
+- River States' spring standings (2025-26 baseball and softball) still list
+  Oakland City and Shawnee State, former members. They show under the site's
+  names until the 2027 tables replace them.
+- naia.org and Massey Ratings both refuse automated requests (HTTP 403). The
+  NAIA's PDF above was downloaded by the owner.

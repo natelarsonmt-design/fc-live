@@ -135,8 +135,24 @@ enum class Sport(val title: String, val calendarPath: String?) {
         }
 
     companion object {
-        /** The sport for a SIDEARM shortname ("wrestling", "mcross", ...). */
-        fun fromPath(path: String?): Sport? = entries.firstOrNull { it.calendarPath == path }
+        /** The sport for a SIDEARM shortname ("wrestling", "mcross", ...),
+         *  including the shortnames some conference sites use instead. */
+        fun fromPath(path: String?): Sport? {
+            val p = path?.lowercase() ?: return null
+            return entries.firstOrNull { it.calendarPath == p } ?: ALIASES[p]
+        }
+
+        /** Other shortnames NAIA conference sites use for these sports (Sun:
+         *  "fb", "vball"; River States: "wbb", "wvb"; KCAC: "mwres", …).
+         *  Same as Swift's Sport.aliases. */
+        val ALIASES: Map<String, Sport> by lazy {
+            mapOf(
+                "fb" to FOOTBALL, "wbb" to WOMENS_BASKETBALL, "vball" to VOLLEYBALL, "wvb" to VOLLEYBALL,
+                "beachvolleyball" to BEACH_VOLLEYBALL, "mwres" to WRESTLING, "mwrestling" to WRESTLING,
+                "wwrestling" to WOMENS_WRESTLING, "wwrest" to WOMENS_WRESTLING,
+                "mitrackfield" to MENS_INDOOR_TRACK, "witrackfield" to WOMENS_INDOOR_TRACK,
+            )
+        }
     }
 }
 

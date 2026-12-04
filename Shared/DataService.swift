@@ -163,7 +163,7 @@ final class AppModel: ObservableObject {
                 group.addTask {
                     guard let html = try? await FCSportsAPI.fetchStandingsHTML(conference: conference, sport: sport)
                     else { return (i, nil) }
-                    return (i, StandingsParser.parse(html: html, sport: sport, schools: schools))
+                    return (i, StandingsParser.parse(html: html, sport: sport, schools: schools, conference: conference))
                 }
             }
             var out: [Int: StandingsTable] = [:]
@@ -245,7 +245,7 @@ enum FCSportsAPI {
 
     /// Conference standings page for one sport (HTML, parsed by StandingsParser).
     static func fetchStandingsHTML(conference: Conference = Conferences.frontier, sport: Sport) async throws -> String {
-        guard let path = sport.calendarPath else { throw URLError(.unsupportedURL) }
+        guard let path = conference.standingsPath(for: sport) else { throw URLError(.unsupportedURL) }
         var components = URLComponents(url: conference.baseURL.appending(path: "standings.aspx"),
                                        resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "path", value: path)]

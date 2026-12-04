@@ -107,6 +107,28 @@ test('only relays known conferences', async () => {
   assert.equal(calls.length, 0);
 });
 
+test('relays exactly the conferences the apps offer, same host and time zone', () => {
+  const files = ['Shared/Conference.swift', 'android/app/src/main/java/com/homestandlive/app/model/Conference.kt'];
+  for (const file of files) {
+    const app = readFileSync(new URL('../../' + file, import.meta.url), 'utf8');
+    const found = [...app.matchAll(/\bid\s*[:=]\s*"([a-z]+)",[\s\S]*?\bhost\s*[:=]\s*"([^"]+)",[\s\S]*?(?:TimeZone\(identifier: |ZoneId\.of\()"([^"]+)"/g)];
+    const confs = Object.fromEntries(found.map(([, id, host, timeZone]) => [id, { host, timeZone }]));
+    assert.deepEqual(confs, relay.CONFERENCES, file);
+  }
+  assert.equal(Object.keys(relay.CONFERENCES).length, 9);
+});
+
+test('serves every conference id and nothing else', async () => {
+  const calls = mockSite();
+  const env = fakeEnv();
+  for (const id of Object.keys(relay.CONFERENCES)) {
+    assert.equal((await get(env, '/calendar/' + id)).status, 200, id);
+  }
+  assert.equal(calls.length, Object.keys(relay.CONFERENCES).length);
+  assert.ok(calls.some((u) => u.startsWith('https://thesunconference.com/services/responsive-calendar.ashx?')));
+  assert.equal((await get(env, '/calendar/naia')).status, 404);
+});
+
 test('live: each conference calendar comes through', { skip: !process.env.LIVE }, async () => {
   globalThis.fetch = realFetch;
   const env = fakeEnv();

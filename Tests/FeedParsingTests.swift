@@ -556,7 +556,8 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertEqual(Set(Conferences.all.map(\.id)).count, Conferences.all.count)
         XCTAssertEqual(Conferences.byID("cascade")?.host, "cascadeconference.org")
         XCTAssertNil(Conferences.byID("nope"))
-        for c in Conferences.all {
+        // Only Frontier and Cascade have demo games; the rest are live-only.
+        for c in [Conferences.frontier, Conferences.cascade] {
             XCTAssertTrue(c.affiliates.keys.allSatisfy { !c.fullMembers.contains($0) })
             let set = SampleData.set(for: c)
             XCTAssertFalse(set.games.isEmpty)
@@ -667,4 +668,122 @@ final class FeedParsingTests: XCTestCase {
         XCTAssertEqual(RSSParser.guessSport(from: "Women's Cross Country Fourth at Regional"), .womensCrossCountry)
         XCTAssertEqual(RSSParser.guessSport(from: "Cross Country Teams Head to Nationals"), .crossCountry)
     }
+
+    // MARK: - All-NAIA conferences (tools/naia/data.mjs)
+
+    func testEveryConferenceIsComplete() {
+        XCTAssertEqual(Edition.conferences.map(\.id), Conferences.all.map(\.id))
+        XCTAssertTrue(Edition.picksConference)
+        XCTAssertEqual(Conferences.all.first?.id, "frontier")
+        XCTAssertEqual(Conferences.all.count, 9)
+        var names: [String: String] = [:]
+        for c in Conferences.all {
+            let schools = SampleData.set(for: c).schools
+            let ids = Set(schools.map(\.id))
+            XCTAssertEqual(ids.count, schools.count, "\(c.id): a school twice")
+            XCTAssertTrue(c.affiliates.keys.allSatisfy { !c.fullMembers.contains($0) }, c.id)
+            for id in c.fullMembers.union(c.affiliates.keys).union(c.schoolIDs.values).union(c.schoolNames.values) {
+                XCTAssertTrue(ids.contains(id), "\(c.id): no school \(id)")
+            }
+            for sport in c.standingsSports { XCTAssertNotNil(c.standingsPath(for: sport), "\(c.id) \(sport)") }
+            XCTAssertTrue(c.id.allSatisfy { $0.isLetter && $0.isLowercase }, c.id)  // relay route
+            // A school in two conferences is one school, so favorites follow it.
+            for school in schools {
+                if let name = names[school.id] { XCTAssertEqual(name, school.name, school.id) } else { names[school.id] = school.name }
+            }
+        }
+    }
+
+    func testNAIASportShortnames() {
+        let expected: [String: Sport] = [
+            "fb": .football, "wbb": .womensBasketball, "vball": .volleyball, "wvb": .volleyball,
+            "beachvolleyball": .beachVolleyball, "mwres": .wrestling, "MWRES": .wrestling, "mwrestling": .wrestling,
+            "wwrestling": .womensWrestling, "wwrest": .womensWrestling,
+            "mitrackfield": .mensIndoorTrack, "witrackfield": .womensIndoorTrack,
+        ]
+        for (path, sport) in expected { XCTAssertEqual(FeedMapper.sport(fromShortname: path), sport, path) }
+        XCTAssertNil(FeedMapper.sport(fromShortname: "mswim"))
+        XCTAssertNil(FeedMapper.sport(fromShortname: nil))
+        XCTAssertEqual(Conferences.riverstates.standingsPath(for: .womensBasketball), "wbb")
+        XCTAssertEqual(Conferences.sun.standingsPath(for: .football), "fb")
+        XCTAssertEqual(Conferences.kcac.standingsPath(for: .football), "football")
+        XCTAssertEqual(Conferences.sun.schoolID(named: "webber INT'L"), "webber")
+    }
+
+    private func naiaStandings(_ name: String, _ sport: Sport, _ c: Conference) throws -> StandingsTable {
+        let html = String(decoding: try fixture(name, "html"), as: UTF8.self)
+        let table = try XCTUnwrap(StandingsParser.parse(html: html, sport: sport,
+                                                        schools: SampleData.set(for: c).schools, conference: c))
+        XCTAssertFalse(table.rows.contains { $0.school.id.hasPrefix("st-") }, "\(name): a school not matched")
+        return table
+    }
+
+    func testGSACStandingsLinkedNamesAndMarks() throws {
+        // Logo, then the linked name, then "-- xyz" marks and a "[#7]" rank.
+        let t = try naiaStandings("standings-gsac-wsoc", .womensSoccer, Conferences.gsac)
+        XCTAssertEqual(t.rows.count, 10)
+        let erau = t.rows[0]
+        XCTAssertEqual(erau.school.id, "erau")
+        XCTAssertEqual(erau.rank, 7)
+        XCTAssertTrue(erau.clinched)
+        XCTAssertEqual(erau.conferenceRecord, "12-0-1")
+        XCTAssertEqual(erau.overallRecord, "16-0-3")
+        XCTAssertFalse(try XCTUnwrap(t.rows.first { $0.school.id == "soka" }).clinched)
+    }
+
+    func testSoonerStandingsCapitalMarksAndPercentColumns() throws {
+        // "Texas Wesleyan X Y"; columns School | SAC | % | Overall | %.
+        let t = try naiaStandings("standings-sooner-baseball", .baseball, Conferences.sooner)
+        let tw = try XCTUnwrap(t.rows.first)
+        XCTAssertEqual(tw.school.id, "txwes")
+        XCTAssertTrue(tw.clinched)
+        XCTAssertEqual(tw.conferenceRecord, "22-5")
+        XCTAssertEqual(tw.overallRecord, "43-12")
+        let macu = try XCTUnwrap(t.rows.first { $0.school.id == "macu" })
+        XCTAssertFalse(macu.clinched)
+        XCTAssertEqual(macu.overallRecord, "43-15")
+    }
+
+    func testSSACSoccerStandingsHaveNoOverallColumn() throws {
+        // Columns School | CPts | Conf.
+        let t = try naiaStandings("standings-ssac-msoc", .mensSoccer, Conferences.ssac)
+        let first = try XCTUnwrap(t.rows.first)
+        XCTAssertEqual(first.school.id, "faulkner")
+        XCTAssertEqual(first.conferenceRecord, "10-1")
+        XCTAssertEqual(first.overallRecord, "—")
+        XCTAssertEqual(StandingsParser.recordColumns(["school", "cpts", "conf"]).conference, 2)
+        XCTAssertNil(StandingsParser.recordColumns(["school", "cpts", "conf"]).overall)
+        XCTAssertEqual(StandingsParser.recordColumns(["school", "sac", "%", "overall", "%"]).overall, 3)
+        XCTAssertEqual(StandingsParser.recordColumns(["school", "sun", "ovr"]).overall, 2)
+        XCTAssertEqual(StandingsParser.recordColumns([]).conference, 1)
+    }
+
+    func testRiverStatesAndSunStandingsUseTheSitesOwnNames() throws {
+        let rs = try naiaStandings("standings-riverstates-wbb", .womensBasketball, Conferences.riverstates)
+        XCTAssertEqual(Set(rs.rows.map(\.school.id)), Conferences.riverstates.fullMembers)
+        XCTAssertEqual(rs.rows.first?.school.id, "riogrande")
+        let sun = try naiaStandings("standings-sun-beachvolleyball", .beachVolleyball, Conferences.sun)
+        XCTAssertTrue(Set(sun.rows.map(\.school.id)).isSuperset(of:
+            ["mobile", "loyolano", "brenau", "truett", "spartanburg", "williamcarey", "ncf"]))
+        XCTAssertEqual(sun.rows.first?.school.id, "ncf")
+    }
+
+    func testSunAndRiverStatesCalendarsMapTheirOwnSportCodes() throws {
+        let now = ISO8601DateFormatter().date(from: "2026-12-03T20:00:00Z")!
+        let sunFeed = try JSONDecoder().decode([FeedGame].self, from: fixture("sun-calendar", "json"))
+        let sun = FeedMapper.mapCatalog(sunFeed, base: SampleData.set(for: Conferences.sun).schools,
+                                        now: now, conference: Conferences.sun)
+        XCTAssertTrue(Set(sun.games.map(\.sport)).isSuperset(of: [.football, .volleyball, .mensBasketball, .womensBasketball]))
+        XCTAssertFalse(sun.schools.contains { $0.id.hasPrefix("sun-") })
+        // St. Thomas and Southeastern meet at the NAIA volleyball championships.
+        XCTAssertEqual(sun.games.filter { $0.sport == .volleyball && $0.involves("stthomasfl") && $0.involves("southeastern") }.count, 1)
+
+        let rsFeed = try JSONDecoder().decode([FeedGame].self, from: fixture("riverstates-calendar", "json"))
+        let rs = FeedMapper.mapCatalog(rsFeed, base: SampleData.set(for: Conferences.riverstates).schools,
+                                       now: now, conference: Conferences.riverstates)
+        XCTAssertTrue(rs.games.contains { $0.sport == .womensBasketball })
+        XCTAssertTrue(rs.games.contains { $0.sport == .volleyball })
+        XCTAssertFalse(rs.schools.contains { $0.id.hasPrefix("riverstates-") })
+    }
+
 }

@@ -12,9 +12,17 @@ extension SampleData {
     /// Frontier demo data as a set.
     static var frontierSet: SampleSet { SampleSet(schools: schools, games: allGames, news: news, standings: standings) }
 
-    /// The demo data shown for a conference until its live feeds load.
+    /// Conferences with bundled demo games (sample mode only).
+    private static let demoSets: [String: () -> SampleSet] = [
+        Conferences.frontier.id: { frontierSet },
+        Conferences.cascade.id: { CascadeSample.set },
+    ]
+
+    /// A conference's schools, plus its demo games where it has them. Every
+    /// other conference's schools are in NAIASample (no demo games).
     static func set(for conference: Conference) -> SampleSet {
-        conference.id == Conferences.cascade.id ? CascadeSample.set : frontierSet
+        demoSets[conference.id]?()
+            ?? SampleSet(schools: NAIASample.schools[conference.id] ?? [], games: [], news: [], standings: [])
     }
 }
 

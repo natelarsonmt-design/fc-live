@@ -282,13 +282,15 @@ enum FeedMapper {
         func siteURL(_ raw: String?) -> URL? { Self.cleanURL(raw, conference: conference) }
 
         // Schools missing from the id map are matched by name (e.g. a soccer
-        // affiliate that only appears in season).
+        // affiliate that only appears in season), or by another name the
+        // conference site uses for them (Conference.schoolNames).
         for row in feed {
             guard let fs = row.school, let presto = fs.id, idMap[presto] == nil,
-                  let title = fs.title?.trimmingCharacters(in: .whitespaces),
-                  let known = base.first(where: { $0.name.compare(title, options: .caseInsensitive) == .orderedSame })
+                  let title = fs.title?.trimmingCharacters(in: .whitespaces)
             else { continue }
-            idMap[presto] = known.id
+            let known = base.first(where: { $0.name.compare(title, options: .caseInsensitive) == .orderedSame })
+                ?? conference.schoolID(named: title).flatMap { id in base.first { $0.id == id } }
+            if let known { idMap[presto] = known.id }
         }
 
         // Pass 1: enrich member schools with live colors, logos, records.
@@ -304,8 +306,9 @@ enum FeedMapper {
                 secondaryHex: "FFFFFF",
                 youtubeChannel: fs.youtubeUsername.map { "https://www.youtube.com/@\($0)/streams" }
             )
+            // Some sites leave every school at black ("#000000"): not a color.
             if let hex = fs.primaryBackground?.trimmingCharacters(in: CharacterSet(charactersIn: "# ")),
-               hex.count == 6 {
+               hex.count == 6, hex != "000000" {
                 school.colorHex = hex
             }
             if let logo = fs.image?.url, !logo.isEmpty {
@@ -518,9 +521,11 @@ struct StreamMap: Decodable {
 
 enum StandingsParser {
 
-    /// Parses a PrestoSports `sidearm-standings-table` page. The mobile
+    /// Parses a SIDEARM `sidearm-standings-table` page. The mobile
     /// (`hide-on-large`) cells are School, CONF, OVERALL in that order.
-    static func parse(html: String, sport: Sport, schools: [School], season fallbackSeason: String = "2026-27") -> StandingsTable? {
+    /// `conference` matches the other names its site uses for schools.
+    static func parse(html: String, sport: Sport, schools: [School], conference: Conference? = nil,
+                      season fallbackSeason: String = "2026-27") -> StandingsTable? {
         let season = firstMatch(in: html, pattern: "<caption[^>]*>\\s*(\\S+)") ?? fallbackSeason
 
         guard let bodyStart = html.range(of: "<tbody>"),
@@ -528,23 +533,38 @@ enum StandingsParser {
         else { return nil }
         let body = String(html[bodyStart.upperBound..<bodyEnd.lowerBound])
 
+        // Which mobile columns hold the records. Most sites show School, CONF,
+        // OVERALL; some add win % (Sooner) or show points and no overall
+        // record (SSAC soccer: School, CPts, Conf).
+        let head = String(html[..<bodyStart.lowerBound])
+        let thead = head.range(of: "<thead", options: .backwards).map { String(head[$0.lowerBound...]) } ?? ""
+        let headers = matches(in: thead, pattern: "<th class=\"hide-on-large[^\"]*\"[^>]*>(.*?)</th>")
+            .map { stripTags($0).lowercased() }
+        let columns = recordColumns(headers)
+
         var rows: [StandingRow] = []
         for chunk in body.components(separatedBy: "<tr") where chunk.contains("schedule.aspx") {
             let cells = matches(in: chunk, pattern: "<td class=\"hide-on-large\"[^>]*>(.*?)</td>")
-            guard cells.count >= 3 else { continue }
+            guard cells.count > max(columns.conference, columns.overall ?? 0) else { continue }
 
             let schoolCell = cells[0]
-            let rank = firstMatch(in: schoolCell, pattern: "\\(#(\\d+)\\)").flatMap(Int.init)
-            var name = stripTags(schoolCell)
-            name = name.replacingOccurrences(of: "\\s*\\(#\\d+\\)", with: "", options: .regularExpression)
-            // Frontier marks champions with ✻ or *; Cascade appends x/y/z
-            // letters (y = regular-season title).
-            var marks = ""
-            if let r = name.range(of: "\\s+[xyz]{1,3}$", options: .regularExpression) {
-                marks = name[r].trimmingCharacters(in: .whitespaces)
+            // The name is the schedule link's text; after it come marks: a
+            // national rank, "(#6)" or "[#9]", and clinch letters. Frontier
+            // marks champions with ✻ or *; other sites append x/y/z letters
+            // ("xyz", "X Y", "-- xy"), y = regular-season title.
+            let rankPattern = "[\\(\\[]#(\\d+)[\\)\\]]"
+            let rank = firstMatch(in: schoolCell, pattern: rankPattern).flatMap(Int.init)
+            let linked = firstMatch(in: schoolCell, pattern: "<a [^>]*>(.*?)</a>")
+            var marks = linked == nil ? "" : stripTags(firstMatch(in: schoolCell, pattern: "</a>(.*)$") ?? "")
+            var name = stripTags(linked ?? schoolCell)
+            name = name.replacingOccurrences(of: "\\s*" + rankPattern, with: "", options: .regularExpression)
+            if let r = name.range(of: "\\s+[xyzXYZ](\\s?[xyzXYZ]){0,2}$", options: .regularExpression) {
+                marks += name[r]
                 name.removeSubrange(r)
             }
-            let clinched = name.contains("✻") || name.hasSuffix("*") || marks.contains("y")
+            marks = marks.replacingOccurrences(of: rankPattern, with: "", options: .regularExpression)
+            let clinched = name.contains("✻") || name.hasSuffix("*") || marks.contains("✻") || marks.contains("*")
+                || marks.lowercased().contains("y")
             name = name.replacingOccurrences(of: "✻", with: "")
                 .replacingOccurrences(of: "*", with: "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -552,7 +572,7 @@ enum StandingsParser {
 
             let school = schools.first {
                 $0.name.compare(name, options: .caseInsensitive) == .orderedSame
-            } ?? School(
+            } ?? conference?.schoolID(named: name).flatMap { id in schools.first { $0.id == id } } ?? School(
                 id: "st-" + name.lowercased().replacingOccurrences(of: " ", with: "-"),
                 name: name,
                 nickname: "",
@@ -565,8 +585,8 @@ enum StandingsParser {
             rows.append(StandingRow(
                 school: school,
                 division: "",
-                conferenceRecord: stripTags(cells[1]),
-                overallRecord: stripTags(cells[2]),
+                conferenceRecord: stripTags(cells[columns.conference]),
+                overallRecord: columns.overall.map { stripTags(cells[$0]) } ?? "—",
                 rank: rank,
                 clinched: clinched
             ))
@@ -574,6 +594,17 @@ enum StandingsParser {
 
         guard !rows.isEmpty else { return nil }
         return StandingsTable(sport: sport, season: season, rows: rows)
+    }
+
+    /// The conference and overall record columns among the mobile headers
+    /// (lowercased); School, CONF, OVERALL when a page has no headers.
+    static func recordColumns(_ headers: [String]) -> (conference: Int, overall: Int?) {
+        guard !headers.isEmpty else { return (1, 2) }
+        let usable = headers.indices.dropFirst().filter {
+            !headers[$0].contains("%") && !headers[$0].contains("pts") && !headers[$0].hasPrefix("pct")
+        }
+        let overall = usable.first { headers[$0].hasPrefix("overall") || headers[$0] == "ovr" || headers[$0] == "ovl" }
+        return (usable.first { $0 != overall } ?? 1, overall)
     }
 
     // MARK: tiny regex helpers

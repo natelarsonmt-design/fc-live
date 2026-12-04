@@ -172,13 +172,16 @@ object FeedMapper {
         val idMap = conference.schoolIDs.toMutableMap()
         fun dateOf(row: FeedGame) = date(row, conference.timeZone)
         // Schools missing from the id map are matched by name (e.g. a soccer
-        // affiliate that only appears in season).
+        // affiliate that only appears in season), or by another name the
+        // conference site uses for them (Conference.schoolNames).
         for (row in feed) {
             val fs = row.school ?: continue
             val presto = fs.id ?: continue
             if (presto in idMap) continue
             val title = fs.title?.trim() ?: continue
-            base.firstOrNull { it.name.equals(title, ignoreCase = true) }?.let { idMap[presto] = it.id }
+            val known = base.firstOrNull { it.name.equals(title, ignoreCase = true) }
+                ?: conference.schoolId(title)?.let { id -> base.firstOrNull { it.id == id } }
+            known?.let { idMap[presto] = it.id }
         }
 
         // Pass 1: enrich member schools with live colors, logos, records.
@@ -195,8 +198,9 @@ object FeedMapper {
                 secondaryHex = "FFFFFF",
                 youtubeChannel = fs.youtubeUsername?.let { "https://www.youtube.com/@$it/streams" },
             )
+            // Some sites leave every school at black ("#000000"): not a color.
             val hex = fs.primaryBackground?.trim('#', ' ')
-            if (hex != null && hex.length == 6) school = school.copy(colorHex = hex)
+            if (hex != null && hex.length == 6 && hex != "000000") school = school.copy(colorHex = hex)
             if (!fs.imageURL.isNullOrEmpty()) school = school.copy(logoPath = fs.imageURL)
             byID[appID] = school
         }
@@ -437,8 +441,15 @@ object StandingsParser {
     private val dotAll = setOf(RegexOption.DOT_MATCHES_ALL)
 
     /** Parses a `sidearm-standings-table` page. The mobile (`hide-on-large`)
-     *  cells are School, CONF, OVERALL in that order. */
-    fun parse(html: String, sport: Sport, schools: List<School>, fallbackSeason: String = "2026-27"): StandingsTable? {
+     *  cells are School, CONF, OVERALL in that order. `conference` matches
+     *  the other names its site uses for schools. */
+    fun parse(
+        html: String,
+        sport: Sport,
+        schools: List<School>,
+        conference: Conference? = null,
+        fallbackSeason: String = "2026-27",
+    ): StandingsTable? {
         val season = Regex("<caption[^>]*>\\s*(\\S+)", dotAll).find(html)?.groupValues?.get(1) ?: fallbackSeason
         val start = html.indexOf("<tbody>")
         if (start < 0) return null
@@ -446,25 +457,45 @@ object StandingsParser {
         if (end < 0) return null
         val body = html.substring(start + 7, end)
 
+        // Which mobile columns hold the records. Most sites show School, CONF,
+        // OVERALL; some add win % (Sooner) or show points and no overall
+        // record (SSAC soccer: School, CPts, Conf).
+        val head = html.substring(0, start)
+        val thead = head.lastIndexOf("<thead").let { if (it < 0) "" else head.substring(it) }
+        val headers = Regex("<th class=\"hide-on-large[^\"]*\"[^>]*>(.*?)</th>", dotAll).findAll(thead)
+            .map { stripTags(it.groupValues[1]).lowercase() }.toList()
+        val (confCol, overallCol) = recordColumns(headers)
+
         val rows = mutableListOf<StandingRow>()
         for (chunk in body.split("<tr")) {
             if (!chunk.contains("schedule.aspx")) continue
             val cells = Regex("<td class=\"hide-on-large\"[^>]*>(.*?)</td>", dotAll).findAll(chunk)
                 .map { it.groupValues[1] }.toList()
-            if (cells.size < 3) continue
+            if (cells.size <= maxOf(confCol, overallCol ?: 0)) continue
 
             val schoolCell = cells[0]
-            val rank = Regex("\\(#(\\d+)\\)").find(schoolCell)?.groupValues?.get(1)?.toIntOrNull()
-            var name = stripTags(schoolCell).replace(Regex("\\s*\\(#\\d+\\)"), "")
-            // Frontier marks champions with ✻ or *; Cascade appends x/y/z
-            // letters (y = regular-season title).
-            val marks = Regex("\\s+([xyz]{1,3})$").find(name)?.groupValues?.get(1).orEmpty()
-            val clinched = name.contains("✻") || name.endsWith("*") || "y" in marks
-            if (marks.isNotEmpty()) name = name.dropLast(marks.length)
+            // The name is the schedule link's text; after it come marks: a
+            // national rank, "(#6)" or "[#9]", and clinch letters. Frontier
+            // marks champions with ✻ or *; other sites append x/y/z letters
+            // ("xyz", "X Y", "-- xy"), y = regular-season title.
+            val rankRegex = Regex("[\\(\\[]#(\\d+)[\\)\\]]")
+            val rank = rankRegex.find(schoolCell)?.groupValues?.get(1)?.toIntOrNull()
+            val linked = Regex("<a [^>]*>(.*?)</a>", dotAll).find(schoolCell)?.groupValues?.get(1)
+            var marks = if (linked == null) "" else stripTags(schoolCell.substringAfter("</a>"))
+            var name = stripTags(linked ?: schoolCell).replace(Regex("\\s*" + rankRegex.pattern), "")
+            Regex("\\s+[xyzXYZ](\\s?[xyzXYZ]){0,2}$").find(name)?.let {
+                marks += it.value
+                name = name.removeRange(it.range)
+            }
+            marks = marks.replace(rankRegex, "")
+            val clinched = name.contains("✻") || name.endsWith("*") || marks.contains("✻") || marks.contains("*") ||
+                marks.lowercase().contains("y")
             name = name.replace("✻", "").replace("*", "").trim()
             if (name.isEmpty()) continue
 
-            val school = schools.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: School(
+            val school = schools.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?: conference?.schoolId(name)?.let { id -> schools.firstOrNull { it.id == id } }
+                ?: School(
                 id = "st-" + name.lowercase().replace(" ", "-"),
                 name = name,
                 nickname = "",
@@ -472,10 +503,23 @@ object StandingsParser {
                 colorHex = "3D4759",
                 secondaryHex = "9EA2A2",
             )
-            rows.add(StandingRow(school, "", stripTags(cells[1]), stripTags(cells[2]), rank, clinched))
+            val overall = overallCol?.let { stripTags(cells[it]) } ?: "—"
+            rows.add(StandingRow(school, "", stripTags(cells[confCol]), overall, rank, clinched))
         }
         if (rows.isEmpty()) return null
         return StandingsTable(sport, season, rows)
+    }
+
+    /** The conference and overall record columns among the mobile headers
+     *  (lowercased); School, CONF, OVERALL when a page has no headers. */
+    fun recordColumns(headers: List<String>): Pair<Int, Int?> {
+        if (headers.isEmpty()) return 1 to 2
+        val usable = headers.indices.drop(1).filter {
+            val h = headers[it]
+            "%" !in h && "pts" !in h && !h.startsWith("pct")
+        }
+        val overall = usable.firstOrNull { headers[it].startsWith("overall") || headers[it] == "ovr" || headers[it] == "ovl" }
+        return (usable.firstOrNull { it != overall } ?: 1) to overall
     }
 }
 

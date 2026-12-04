@@ -10,7 +10,10 @@ import com.homestandlive.app.data.SampleData
 import com.homestandlive.app.data.SidearmLiveStats
 import com.homestandlive.app.data.StandingsParser
 import com.homestandlive.app.data.StreamMap
+import com.homestandlive.app.model.Conference
 import com.homestandlive.app.model.Conferences
+import com.homestandlive.app.model.Edition
+import com.homestandlive.app.model.StandingsTable
 import com.homestandlive.app.model.Doubleheader
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
@@ -389,4 +392,116 @@ class FeedParsingTest {
         assertEquals(Sport.WOMENS_CROSS_COUNTRY, RSSParser.guessSport("Women's Cross Country Fourth at Regional"))
         assertEquals(Sport.CROSS_COUNTRY, RSSParser.guessSport("Cross Country Teams Head to Nationals"))
     }
+
+    // MARK: - All-NAIA conferences (tools/naia/data.mjs)
+
+    @Test fun everyConferenceIsComplete() {
+        assertEquals(Conferences.all.map { it.id }, Edition.conferences.map { it.id })
+        assertTrue(Edition.picksConference)
+        assertEquals("frontier", Conferences.all.first().id)
+        assertEquals(9, Conferences.all.size)
+        val names = mutableMapOf<String, String>()
+        for (c in Conferences.all) {
+            val schools = SampleData.forConference(c).schools
+            val ids = schools.map { it.id }.toSet()
+            assertEquals("${c.id}: a school twice", schools.size, ids.size)
+            assertTrue(c.id, c.affiliates.keys.none { it in c.fullMembers })
+            for (id in c.fullMembers + c.affiliates.keys + c.schoolIDs.values + c.schoolNames.values) {
+                assertTrue("${c.id}: no school $id", id in ids)
+            }
+            for (sport in c.standingsSports) assertNotNull("${c.id} $sport", c.standingsPath(sport))
+            assertTrue(c.id, c.id.all { it in 'a'..'z' }) // relay route
+            // A school in two conferences is one school, so favorites follow it.
+            for (school in schools) assertEquals(school.id, names.getOrPut(school.id) { school.name }, school.name)
+        }
+    }
+
+    @Test fun naiaSportShortnames() {
+        val expected = mapOf(
+            "fb" to Sport.FOOTBALL, "wbb" to Sport.WOMENS_BASKETBALL, "vball" to Sport.VOLLEYBALL, "wvb" to Sport.VOLLEYBALL,
+            "beachvolleyball" to Sport.BEACH_VOLLEYBALL, "mwres" to Sport.WRESTLING, "MWRES" to Sport.WRESTLING,
+            "mwrestling" to Sport.WRESTLING, "wwrestling" to Sport.WOMENS_WRESTLING, "wwrest" to Sport.WOMENS_WRESTLING,
+            "mitrackfield" to Sport.MENS_INDOOR_TRACK, "witrackfield" to Sport.WOMENS_INDOOR_TRACK,
+        )
+        for ((path, sport) in expected) assertEquals(path, sport, FeedMapper.sport(path))
+        assertNull(FeedMapper.sport("mswim"))
+        assertNull(FeedMapper.sport(null))
+        assertEquals("wbb", Conferences.riverstates.standingsPath(Sport.WOMENS_BASKETBALL))
+        assertEquals("fb", Conferences.sun.standingsPath(Sport.FOOTBALL))
+        assertEquals("football", Conferences.kcac.standingsPath(Sport.FOOTBALL))
+        assertEquals("webber", Conferences.sun.schoolId("webber INT'L"))
+    }
+
+    private fun naiaStandings(name: String, sport: Sport, c: Conference): StandingsTable {
+        val table = StandingsParser.parse(fixture(name), sport, SampleData.forConference(c).schools, c)!!
+        assertFalse("$name: a school not matched", table.rows.any { it.school.id.startsWith("st-") })
+        return table
+    }
+
+    @Test fun gsacStandingsLinkedNamesAndMarks() {
+        // Logo, then the linked name, then "-- xyz" marks and a "[#7]" rank.
+        val t = naiaStandings("standings-gsac-wsoc.html", Sport.WOMENS_SOCCER, Conferences.gsac)
+        assertEquals(10, t.rows.size)
+        val erau = t.rows[0]
+        assertEquals("erau", erau.school.id)
+        assertEquals(7, erau.rank)
+        assertTrue(erau.clinched)
+        assertEquals("12-0-1", erau.conferenceRecord)
+        assertEquals("16-0-3", erau.overallRecord)
+        assertFalse(t.rows.first { it.school.id == "soka" }.clinched)
+    }
+
+    @Test fun soonerStandingsCapitalMarksAndPercentColumns() {
+        // "Texas Wesleyan X Y"; columns School | SAC | % | Overall | %.
+        val t = naiaStandings("standings-sooner-baseball.html", Sport.BASEBALL, Conferences.sooner)
+        val tw = t.rows.first()
+        assertEquals("txwes", tw.school.id)
+        assertTrue(tw.clinched)
+        assertEquals("22-5", tw.conferenceRecord)
+        assertEquals("43-12", tw.overallRecord)
+        val macu = t.rows.first { it.school.id == "macu" }
+        assertFalse(macu.clinched)
+        assertEquals("43-15", macu.overallRecord)
+    }
+
+    @Test fun ssacSoccerStandingsHaveNoOverallColumn() {
+        // Columns School | CPts | Conf.
+        val t = naiaStandings("standings-ssac-msoc.html", Sport.MENS_SOCCER, Conferences.ssac)
+        val first = t.rows.first()
+        assertEquals("faulkner", first.school.id)
+        assertEquals("10-1", first.conferenceRecord)
+        assertEquals("—", first.overallRecord)
+        assertEquals(2 to null, StandingsParser.recordColumns(listOf("school", "cpts", "conf")))
+        assertEquals(1 to 3, StandingsParser.recordColumns(listOf("school", "sac", "%", "overall", "%")))
+        assertEquals(1 to 2, StandingsParser.recordColumns(listOf("school", "sun", "ovr")))
+        assertEquals(1 to 2, StandingsParser.recordColumns(emptyList()))
+    }
+
+    @Test fun riverStatesAndSunStandingsUseTheSitesOwnNames() {
+        val rs = naiaStandings("standings-riverstates-wbb.html", Sport.WOMENS_BASKETBALL, Conferences.riverstates)
+        assertEquals(Conferences.riverstates.fullMembers, rs.rows.map { it.school.id }.toSet())
+        assertEquals("riogrande", rs.rows.first().school.id)
+        val sun = naiaStandings("standings-sun-beachvolleyball.html", Sport.BEACH_VOLLEYBALL, Conferences.sun)
+        assertTrue(sun.rows.map { it.school.id }.toSet()
+            .containsAll(listOf("mobile", "loyolano", "brenau", "truett", "spartanburg", "williamcarey", "ncf")))
+        assertEquals("ncf", sun.rows.first().school.id)
+    }
+
+    @Test fun sunAndRiverStatesCalendarsMapTheirOwnSportCodes() {
+        val now = Instant.parse("2026-12-03T20:00:00Z")
+        val sun = FeedMapper.mapCatalog(FeedParser.parse(fixture("sun-calendar.json")),
+            SampleData.forConference(Conferences.sun).schools, now, Conferences.sun)
+        assertTrue(sun.games.map { it.sport }.toSet()
+            .containsAll(listOf(Sport.FOOTBALL, Sport.VOLLEYBALL, Sport.MENS_BASKETBALL, Sport.WOMENS_BASKETBALL)))
+        assertFalse(sun.schools.any { it.id.startsWith("sun-") })
+        // St. Thomas and Southeastern meet at the NAIA volleyball championships.
+        assertEquals(1, sun.games.count { it.sport == Sport.VOLLEYBALL && it.involves("stthomasfl") && it.involves("southeastern") })
+
+        val rs = FeedMapper.mapCatalog(FeedParser.parse(fixture("riverstates-calendar.json")),
+            SampleData.forConference(Conferences.riverstates).schools, now, Conferences.riverstates)
+        assertTrue(rs.games.any { it.sport == Sport.WOMENS_BASKETBALL })
+        assertTrue(rs.games.any { it.sport == Sport.VOLLEYBALL })
+        assertFalse(rs.schools.any { it.id.startsWith("riverstates-") })
+    }
+
 }

@@ -72,7 +72,7 @@ object FCSportsAPI {
     }
 
     suspend fun fetchStandingsHTML(conference: Conference, sport: Sport): String? {
-        val path = sport.calendarPath ?: return null
+        val path = conference.standingsPath(sport) ?: return null
         return Http.getText("${conference.baseURL}/standings.aspx?path=$path")
     }
 

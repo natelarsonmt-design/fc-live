@@ -253,9 +253,17 @@ object SampleData {
 
     val set: SampleSet get() = SampleSet(schools, allGames, news, standings)
 
-    /** Demo data for any conference (Frontier is SampleData itself). */
+    /** Conferences with bundled demo games (sample mode only). */
+    private val demoSets: Map<String, () -> SampleSet> = mapOf(
+        "frontier" to { set },
+        CascadeSample.ID to { CascadeSample.set },
+    )
+
+    /** A conference's schools, plus its demo games where it has them. Every
+     *  other conference's schools are in NAIASample (no demo games). */
     fun forConference(conference: com.homestandlive.app.model.Conference): SampleSet =
-        if (conference.id == CascadeSample.ID) CascadeSample.set else set
+        demoSets[conference.id]?.invoke()
+            ?: SampleSet(NAIASample.schools[conference.id].orEmpty(), emptyList(), emptyList(), emptyList())
 
     /** Demo box score for games with no real stats (sample mode only). */
     val liveStats = listOf(

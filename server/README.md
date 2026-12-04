@@ -33,3 +33,7 @@ script policy blocks `npx.ps1`).
 ## Add a conference
 
 Add it to `CONFERENCES` in src/index.js (host + time zone), same id as the apps.
+The NAIA conferences between `BEGIN NAIA` and `END NAIA` are generated: edit
+`tools/naia/data.mjs` and run `node tools/naia/generate.mjs`, which updates
+the apps too. A test checks that the relay and both apps list the same
+conferences.

@@ -58,10 +58,22 @@ enum Sport: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// The sport for a SIDEARM shortname ("wrestling", "mcross", ...).
+    /// The sport for a SIDEARM shortname ("wrestling", "mcross", ...),
+    /// including the shortnames some conference sites use instead.
     static func from(path: String?) -> Sport? {
-        allCases.first { $0.calendarPath == path }
+        guard let path = path?.lowercased() else { return nil }
+        return allCases.first { $0.calendarPath == path } ?? aliases[path]
     }
+
+    /// Other shortnames NAIA conference sites use for these sports (Sun:
+    /// "fb", "vball"; River States: "wbb", "wvb"; KCAC: "mwres", …).
+    /// Same as Android's Sport.ALIASES.
+    static let aliases: [String: Sport] = [
+        "fb": .football, "wbb": .womensBasketball, "vball": .volleyball, "wvb": .volleyball,
+        "beachvolleyball": .beachVolleyball, "mwres": .wrestling, "mwrestling": .wrestling,
+        "wwrestling": .womensWrestling, "wwrest": .womensWrestling,
+        "mitrackfield": .mensIndoorTrack, "witrackfield": .womensIndoorTrack,
+    ]
 
     /// SIDEARM sport path (standings.aspx?path=…) on every conference site
     var calendarPath: String? {
