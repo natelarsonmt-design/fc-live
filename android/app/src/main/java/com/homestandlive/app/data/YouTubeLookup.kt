@@ -74,6 +74,42 @@ object YouTubeLookup {
         return pick(game, list, now)?.id
     }
 
+    // MARK: doubleheaders
+
+    private class Start(val at: Instant?)
+    private val starts = mutableMapOf<String, Start>()
+
+    /** Seconds into a finished stream where the game begins, when the stream
+     *  also carried an earlier game (a doubleheader's women's game, then the
+     *  men's); null to play from the top. */
+    suspend fun startOffset(videoID: String, game: Game): Int? {
+        if (game.status != GameStatus.FINISHED) return null
+        val start = lock.withLock { starts[videoID] } ?: run {
+            val html = Http.getText(
+                "https://www.youtube.com/watch?v=$videoID",
+                headers = mapOf("User-Agent" to FCSportsAPI.USER_AGENT, "Accept-Language" to "en-US,en;q=0.8"),
+                timeoutMs = 8_000,
+            ) ?: return null
+            Start(streamStart(html)).also { s -> lock.withLock { starts[videoID] = s } }
+        }
+        return offset(start.at ?: return null, game.date)
+    }
+
+    /** When a finished live stream went on the air ("startTimestamp" on its
+     *  watch page); null for uploads and streams still live. */
+    fun streamStart(html: String): Instant? {
+        if (!html.contains("\"endTimestamp\":\"")) return null
+        val raw = Regex("\"startTimestamp\":\"([^\"]+)\"").find(html)?.groupValues?.get(1) ?: return null
+        return runCatching { java.time.OffsetDateTime.parse(raw).toInstant() }.getOrNull()
+    }
+
+    /** A stream that began 45+ minutes before the game's tip carried another
+     *  game first: start a minute before the scheduled tip. */
+    fun offset(streamStart: Instant, gameStart: Instant): Int? {
+        val seconds = Duration.between(streamStart, gameStart).seconds
+        return if (seconds >= 45 * 60) (seconds - 60).toInt() else null
+    }
+
     // MARK: page
 
     /** The broadcasts listed on a channel page, newest first. */

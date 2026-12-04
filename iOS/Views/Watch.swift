@@ -59,6 +59,8 @@ struct WatchView: View {
     var foundVideoID: String?
     /// False while the channel lookup is still running.
     var looked = true
+    /// Seconds in to start, for a doubleheader's second game.
+    var startAt: Int?
     @State private var embedFailed = false
     @Environment(\.openURL) private var openURL
 
@@ -68,8 +70,8 @@ struct WatchView: View {
         Group {
             if let hls = game.hlsURL {
                 InlinePlayer(url: hls)
-            } else if let id = videoID, !embedFailed {
-                YouTubeEmbed(videoID: id) { embedFailed = true }
+            } else if let id = videoID, !embedFailed, looked {
+                YouTubeEmbed(videoID: id, startAt: startAt) { embedFailed = true }
             } else if !looked {
                 ZStack {
                     Color.black
@@ -173,6 +175,7 @@ struct InlinePlayer: UIViewControllerRepresentable {
 /// refuses the embed (embedding turned off, private or removed video).
 struct YouTubeEmbed: UIViewRepresentable {
     let videoID: String
+    var startAt: Int?
     var onFail: () -> Void = {}
 
     final class Coordinator: NSObject, WKScriptMessageHandler {
@@ -200,7 +203,7 @@ struct YouTubeEmbed: UIViewRepresentable {
         web.backgroundColor = .black
         web.scrollView.isScrollEnabled = false
         // An https origin gives the embed the referrer YouTube requires.
-        web.loadHTMLString(Self.page(videoID), baseURL: URL(string: "https://homestandlive.com"))
+        web.loadHTMLString(Self.page(videoID, start: startAt), baseURL: URL(string: "https://homestandlive.com"))
         return web
     }
 
@@ -214,8 +217,9 @@ struct YouTubeEmbed: UIViewRepresentable {
     }
 
     /// YouTube's IFrame player: starts playing when ready, and posts to the
-    /// "hs" handler when it can't. Same page as Android's youTubePage().
-    static func page(_ id: String) -> String {
+    /// "hs" handler when it can't; [start] seconds in, for a doubleheader's
+    /// second game. Same page as Android's youTubePage().
+    static func page(_ id: String, start: Int? = nil) -> String {
         """
         <!doctype html><html><head>
         <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -232,7 +236,7 @@ struct YouTubeEmbed: UIViewRepresentable {
           new YT.Player('player', {
             videoId: '\(id)',
             width: '100%', height: '100%',
-            playerVars: { playsinline: 1, autoplay: 1, rel: 0 },
+            playerVars: { playsinline: 1, autoplay: 1, rel: 0, start: \(start ?? 0) },
             events: {
               onReady: function (e) { e.target.playVideo(); },
               onError: function (e) { failed(e.data); }

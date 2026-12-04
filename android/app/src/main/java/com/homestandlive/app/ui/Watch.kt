@@ -88,12 +88,21 @@ fun VideoArea(game: Game, autoPlay: Boolean = false) {
     var looked by remember(game.id) { mutableStateOf(channel == null) }
     var embedFailed by remember(game.id) { mutableStateOf(false) }
     val videoID = youTubeVideoID(game.videoURL) ?: found
+    var startAt by remember(game.id) { mutableStateOf<Int?>(null) }
+    var timed by remember(game.id) { mutableStateOf(false) }
 
     // Find the channel's broadcast of this game before Watch is tapped.
     LaunchedEffect(game.id, channel, game.status) {
         if (channel == null || hls != null) return@LaunchedEffect
         YouTubeLookup.find(game)?.let { found = it }
         looked = true
+    }
+
+    // A doubleheader's second game, in a stream carrying both: start at its tip.
+    LaunchedEffect(game.id, videoID, game.status) {
+        timed = false
+        startAt = videoID?.let { YouTubeLookup.startOffset(it, game) }
+        timed = true
     }
 
     // Connecting to a TV while a stream plays here sends it there (AirPlay-style).
@@ -134,7 +143,8 @@ fun VideoArea(game: Game, autoPlay: Boolean = false) {
         when {
             onTv && castSession != null -> PlayingOnTv(Cast.deviceName(ctx)) { onTv = false; playing = true }
             playing && hls != null -> InlinePlayer(hls)
-            playing && videoID != null && !embedFailed -> YouTubeEmbed(videoID) { embedFailed = true }
+            playing && videoID != null && !embedFailed && !timed -> Finding()
+            playing && videoID != null && !embedFailed -> YouTubeEmbed(videoID, startAt) { embedFailed = true }
             playing && !looked -> Finding()
             playing -> YouTubeHandoff(game)
             else -> Poster(game, ::watch)
@@ -211,7 +221,7 @@ private fun InlinePlayer(url: String) {
  *  private or removed video). */
 @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
 @Composable
-private fun YouTubeEmbed(videoID: String, onFail: () -> Unit) {
+private fun YouTubeEmbed(videoID: String, startAt: Int?, onFail: () -> Unit) {
     val fail by rememberUpdatedState(onFail)
     AndroidView(
         modifier = Modifier.fillMaxSize().background(Color.Black),
@@ -229,7 +239,7 @@ private fun YouTubeEmbed(videoID: String, onFail: () -> Unit) {
                     }
                 }, "HS")
                 // An https origin gives the embed the referrer YouTube requires.
-                loadDataWithBaseURL("https://homestandlive.com", youTubePage(videoID), "text/html", "utf-8", null)
+                loadDataWithBaseURL("https://homestandlive.com", youTubePage(videoID, startAt), "text/html", "utf-8", null)
             }
         },
         onRelease = { it.destroy() },
@@ -280,8 +290,9 @@ fun openInApp(ctx: android.content.Context, url: String) {
 }
 
 /** YouTube's IFrame player: starts playing when ready, and tells the app
- *  (HS.failed on Android, the "hs" message handler on iOS) when it can't. */
-fun youTubePage(id: String) = """
+ *  (HS.failed on Android, the "hs" message handler on iOS) when it can't.
+ *  [start] seconds in, for a doubleheader's second game. */
+fun youTubePage(id: String, start: Int? = null) = """
     <!doctype html><html><head>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <style>html,body{margin:0;height:100%;background:transparent}
@@ -297,7 +308,7 @@ fun youTubePage(id: String) = """
       new YT.Player('player', {
         videoId: '$id',
         width: '100%', height: '100%',
-        playerVars: { playsinline: 1, autoplay: 1, rel: 0 },
+        playerVars: { playsinline: 1, autoplay: 1, rel: 0, start: ${start ?: 0} },
         events: {
           onReady: function (e) { e.target.playVideo(); },
           onError: function (e) { failed(e.data); }

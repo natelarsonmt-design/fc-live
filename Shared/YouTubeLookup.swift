@@ -60,6 +60,55 @@ enum YouTubeLookup {
         return pick(for: game, from: list ?? [], now: now)?.id
     }
 
+    // MARK: doubleheaders
+
+    private static var starts: [String: Date?] = [:]
+
+    /// Seconds into a finished stream where the game begins, when the stream
+    /// also carried an earlier game (a doubleheader's women's game, then the
+    /// men's); nil to play from the top.
+    static func startOffset(videoID: String, for game: Game) async -> Int? {
+        guard game.status == .finished else { return nil }
+        lock.lock()
+        let cached = starts[videoID]
+        lock.unlock()
+        var start: Date?
+        if let cached {
+            start = cached
+        } else {
+            guard let url = URL(string: "https://www.youtube.com/watch?v=\(videoID)") else { return nil }
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 8
+            request.setValue(FCSportsAPI.boxScoreUserAgent, forHTTPHeaderField: "User-Agent")
+            request.setValue("en-US,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            start = streamStart(html: String(decoding: data, as: UTF8.self))
+            lock.lock()
+            starts[videoID] = .some(start)
+            lock.unlock()
+        }
+        guard let start else { return nil }
+        return offset(streamStart: start, gameStart: game.date)
+    }
+
+    /// When a finished live stream went on the air ("startTimestamp" on its
+    /// watch page); nil for uploads and streams still live.
+    static func streamStart(html: String) -> Date? {
+        guard html.contains("\"endTimestamp\":\""),
+              let range = html.range(of: "\"startTimestamp\":\"") else { return nil }
+        let rest = html[range.upperBound...]
+        guard let end = rest.firstIndex(of: "\"") else { return nil }
+        return ISO8601DateFormatter().date(from: String(rest[..<end]))
+    }
+
+    /// A stream that began 45+ minutes before the game's tip carried another
+    /// game first: start a minute before the scheduled tip.
+    static func offset(streamStart: Date, gameStart: Date) -> Int? {
+        let seconds = Int(gameStart.timeIntervalSince(streamStart))
+        return seconds >= 45 * 60 ? seconds - 60 : nil
+    }
+
     // MARK: page
 
     /// The broadcasts listed on a channel page, newest first.

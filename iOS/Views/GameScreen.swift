@@ -33,6 +33,7 @@ struct GamePage: View {
     @State private var playing = false
     @State private var foundVideo: String?
     @State private var looked = false
+    @State private var startAt: Int?
     @State private var webPage: WebPage?
     @State private var box: BoxScore?
     @State private var live: LiveGameStats?
@@ -83,13 +84,19 @@ struct GamePage: View {
 
     // MARK: video
 
-    /// A channel link's broadcast of this game, found before Watch is tapped.
+    /// A channel link's broadcast of this game, found before Watch is tapped,
+    /// and where in it a doubleheader's second game begins.
     private func findBroadcast() async {
-        guard game.hlsURL == nil, YouTubeLookup.channelURL(game.videoURL) != nil else {
+        guard game.hlsURL == nil else {
             looked = true
             return
         }
-        if let id = await YouTubeLookup.find(for: game) { foundVideo = id }
+        var id = YouTubeEmbed.videoID(from: game.videoURL)
+        if id == nil, YouTubeLookup.channelURL(game.videoURL) != nil {
+            id = await YouTubeLookup.find(for: game)
+            foundVideo = id
+        }
+        if let id { startAt = await YouTubeLookup.startOffset(videoID: id, for: game) }
         looked = true
     }
 
@@ -104,7 +111,7 @@ struct GamePage: View {
     private var videoArea: some View {
         ZStack {
             if playing {
-                WatchView(game: game, foundVideoID: foundVideo, looked: looked)
+                WatchView(game: game, foundVideoID: foundVideo, looked: looked, startAt: startAt)
             } else {
                 FCTheme.heroWash(game.home.school.color)
                 VStack(spacing: 14) {

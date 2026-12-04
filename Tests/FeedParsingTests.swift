@@ -1249,4 +1249,17 @@ final class FeedParsingTests: XCTestCase {
                                         from: liveOnly, now: ytNow, calendar: denver))
     }
 
+    func testDoubleheaderStartsAtTheSecondGame() throws {
+        // Carroll's 12/3 stream: women at 5 p.m. MT, then men at 7.
+        let page = #""liveBroadcastDetails":{"isLiveNow":false,"startTimestamp":"2026-12-03T23:40:50+00:00","endTimestamp":"2026-12-04T04:07:57+00:00"}"#
+        let start = try XCTUnwrap(YouTubeLookup.streamStart(html: page))
+        XCTAssertEqual(start, ISO8601DateFormatter().date(from: "2026-12-03T23:40:50Z"))
+        // Men's tip is 2:19:10 in; start a minute before.
+        XCTAssertEqual(YouTubeLookup.offset(streamStart: start, gameStart: ISO8601DateFormatter().date(from: "2026-12-04T02:00:00Z")!), 8290)
+        // The women's game opened the stream: play from the top.
+        XCTAssertNil(YouTubeLookup.offset(streamStart: start, gameStart: ISO8601DateFormatter().date(from: "2026-12-04T00:00:00Z")!))
+        // Still on the air: no start time to jump from.
+        XCTAssertNil(YouTubeLookup.streamStart(html: #""liveBroadcastDetails":{"isLiveNow":true,"startTimestamp":"2026-12-03T23:40:50+00:00"}"#))
+    }
+
 }

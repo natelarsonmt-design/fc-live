@@ -79,6 +79,19 @@ class YouTubeLookupTest {
         assertNull(pick(game(Sport.FOOTBALL, SampleData.rockyMountain, "2026-11-22T02:00:00Z")))
     }
 
+    @Test fun doubleheaderStartsAtTheSecondGame() {
+        // Carroll's 12/3 stream: women at 5 p.m. MT, then men at 7.
+        val page = """"liveBroadcastDetails":{"isLiveNow":false,"startTimestamp":"2026-12-03T23:40:50+00:00","endTimestamp":"2026-12-04T04:07:57+00:00"}"""
+        val start = requireNotNull(YouTubeLookup.streamStart(page))
+        assertEquals(Instant.parse("2026-12-03T23:40:50Z"), start)
+        // Men's tip is 2:19:10 in; start a minute before.
+        assertEquals(8290, YouTubeLookup.offset(start, Instant.parse("2026-12-04T02:00:00Z")))
+        // The women's game opened the stream: play from the top.
+        assertNull(YouTubeLookup.offset(start, Instant.parse("2026-12-04T00:00:00Z")))
+        // Still on the air: no start time to jump from.
+        assertNull(YouTubeLookup.streamStart(""""liveBroadcastDetails":{"isLiveNow":true,"startTimestamp":"2026-12-03T23:40:50+00:00"}"""))
+    }
+
     @Test fun liveGameTakesTheChannelsLiveStream() {
         val live = game(Sport.VOLLEYBALL, SampleData.providence, "2026-12-04T17:00:00Z", GameStatus.LIVE)
         assertEquals("lv0Saints01", pick(live))
