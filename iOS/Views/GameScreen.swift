@@ -43,31 +43,55 @@ struct GamePage: View {
 
     private static let livePollSeconds: Double = 20
 
+    @Environment(\.verticalSizeClass) private var heightClass
+
+    /// An iPhone turned sideways while the video plays: the video fills the
+    /// screen. The player keeps its place in the view tree, so it plays on.
+    private var full: Bool { playing && heightClass == .compact }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                if game.isWatchable {
-                    videoArea
-                }
-                if let doubleheader {
-                    doubleheaderPicker(doubleheader)
-                }
-                if game.isMeet {
-                    meetHeader
-                } else {
-                    scoreHeader
-                    if game.isWatchable {
-                        AirPlayHint(text: "AirPlay this game to your TV and follow the stats here.")
+        GeometryReader { screen in
+            ScrollViewReader { scroller in
+                ScrollView {
+                    VStack(spacing: 16) {
+                        if game.isWatchable {
+                            videoArea
+                                .frame(width: full ? screen.size.width : nil,
+                                       height: full ? screen.size.height : nil)
+                                .background(full ? Color.black : Color.clear)
+                                .id("video")
+                        }
+                        if !full {
+                            if let doubleheader {
+                                doubleheaderPicker(doubleheader)
+                            }
+                            if game.isMeet {
+                                meetHeader
+                            } else {
+                                scoreHeader
+                                if game.isWatchable {
+                                    AirPlayHint(text: "AirPlay this game to your TV and follow the stats here.")
+                                }
+                                stats
+                            }
+                            info
+                        }
                     }
-                    stats
+                    .padding(full ? 0 : 16)
                 }
-                info
+                .scrollDisabled(full)
+                .onChange(of: full) {
+                    if full { scroller.scrollTo("video", anchor: .top) }
+                }
             }
-            .padding()
         }
+        .ignoresSafeArea(.all, edges: full ? .all : [])
         .homestandCanvas()
         .navigationTitle(game.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(full ? .hidden : .automatic, for: .navigationBar, .tabBar)
+        .statusBarHidden(full)
+        .persistentSystemOverlays(full ? .hidden : .automatic)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 AirPlayButton().frame(width: 30, height: 30)
@@ -134,7 +158,7 @@ struct GamePage: View {
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: full ? 0 : 16))
     }
 
     // MARK: doubleheader

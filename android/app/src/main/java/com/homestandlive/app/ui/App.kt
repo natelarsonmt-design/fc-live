@@ -96,7 +96,8 @@ private fun MainTabs(model: AppModel, switchConference: () -> Unit) {
         // Each screen's top bar already makes room for the status bar.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF0E1728)) {
+            // A sideways video fills the screen: no tabs under it.
+            if (!VideoFullScreen.on) NavigationBar(containerColor = Color(0xFF0E1728)) {
                 for (tab in Tab.entries) {
                     NavigationBarItem(
                         selected = route == tab.route,

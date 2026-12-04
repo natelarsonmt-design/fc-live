@@ -46,6 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -75,9 +79,11 @@ import java.net.URI
  *   away in an in-app browser tab, where the viewer's login lives.
  *
  * [autoPlay] starts it as the page opens (the Watch button on Home).
+ * [fullScreen] fills the screen instead of a 16:9 card (the phone turned
+ * sideways); [onVideo] tells the page whether a video is showing here.
  */
 @Composable
-fun VideoArea(game: Game, autoPlay: Boolean = false) {
+fun VideoArea(game: Game, autoPlay: Boolean = false, fullScreen: Boolean = false, onVideo: (Boolean) -> Unit = {}) {
     val ctx = LocalContext.current
     val castSession by rememberCastSession()
     var playing by rememberSaveable(game.id) { mutableStateOf(false) }
@@ -133,12 +139,17 @@ fun VideoArea(game: Game, autoPlay: Boolean = false) {
     // A WebView inside a rounded Compose clip is drawn into an offscreen
     // layer, which some GPUs leave blank (sound, no picture). The embed
     // rounds its own corners in CSS instead.
-    val embedding = playing && hls == null && videoID != null && !embedFailed && !(onTv && castSession != null)
+    val showingTv = onTv && castSession != null
+    val embedding = playing && hls == null && videoID != null && !embedFailed && !showingTv
+    val showingVideo = playing && !showingTv && (hls != null || (videoID != null && !embedFailed))
+    val report by rememberUpdatedState(onVideo)
+    LaunchedEffect(showingVideo) { report(showingVideo) }
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .then(if (embedding) Modifier else Modifier.clip(RoundedCornerShape(16.dp))),
+        modifier = when {
+            fullScreen -> Modifier.fillMaxSize().background(Color.Black)
+            embedding -> Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            else -> Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
+        },
     ) {
         when {
             onTv && castSession != null -> PlayingOnTv(Cast.deviceName(ctx)) { onTv = false; playing = true }
@@ -150,6 +161,43 @@ fun VideoArea(game: Game, autoPlay: Boolean = false) {
             else -> Poster(game, ::watch)
         }
     }
+}
+
+/** True while a game's video fills the screen, so the tab bar steps aside. */
+object VideoFullScreen {
+    var on by mutableStateOf(false)
+}
+
+/** Turning the phone sideways while a video plays: the video fills the
+ *  screen (status and navigation bars hidden, a swipe brings them back);
+ *  upright again, or leaving the page, puts everything back. */
+@Composable
+fun FullScreenVideo(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(on) {
+        val window = view.context.findActivity()?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        if (on) {
+            bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars?.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        VideoFullScreen.on = on
+        onDispose {
+            if (on) {
+                bars?.show(WindowInsetsCompat.Type.systemBars())
+                VideoFullScreen.on = false
+            }
+        }
+    }
+}
+
+private fun android.content.Context.findActivity(): android.app.Activity? {
+    var c: android.content.Context? = this
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
 }
 
 @Composable

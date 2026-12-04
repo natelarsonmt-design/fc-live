@@ -2,6 +2,7 @@
 
 package com.homestandlive.app.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -131,37 +133,46 @@ private fun GamePage(
     }
 
     val started = live?.takeIf { it.hasStarted }
+    // Sideways with a video showing: the video fills the screen. The layout
+    // keeps the player in the same place in the tree, so it plays on.
+    var videoShowing by remember(game.id) { mutableStateOf(false) }
+    val sideways = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val full = sideways && videoShowing
+    FullScreenVideo(full)
+    val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
-        BackBar(game.title, onBack, castButton = true)
+        if (!full) BackBar(game.title, onBack, castButton = true)
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            modifier = if (full) Modifier.fillMaxSize() else Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         ) {
-            if (game.isWatchable) VideoArea(game, autoPlay)
-            doubleheader?.let { DoubleheaderPicker(state, game, it, onPick) }
-            if (game.isMeet) {
-                MeetHeader(game)
-            } else {
-                ScoreHeader(game, started)
-                if (game.isWatchable) CastHint("Cast this game to your TV and follow the stats here.")
+            if (game.isWatchable) VideoArea(game, autoPlay, fullScreen = full) { videoShowing = it }
+            if (!full) {
+                doubleheader?.let { DoubleheaderPicker(state, game, it, onPick) }
+                if (game.isMeet) {
+                    MeetHeader(game)
+                } else {
+                    ScoreHeader(game, started)
+                    if (game.isWatchable) CastHint("Cast this game to your TV and follow the stats here.")
 
-                when {
-                    started != null -> LineScore(started.boxScore(game.away.school.name, game.home.school.name))
-                    box?.lineRows?.isNotEmpty() == true -> LineScore(box!!)
+                    when {
+                        started != null -> LineScore(started.boxScore(game.away.school.name, game.home.school.name))
+                        box?.lineRows?.isNotEmpty() == true -> LineScore(box!!)
+                    }
+                    val lines = statLines(game, started, box, state.usingLiveData)
+                    // Player lines for both teams: live stats, else the box score page.
+                    val playerTeams = (started?.boxScore(game.away.school.name, game.home.school.name)
+                        ?.teams?.takeIf { it.size == 2 }
+                        ?: box?.pair(game.away.school.name, game.home.school.name)?.toList())
+                        ?.takeIf { it.any { t -> t.playerGroups.isNotEmpty() } }
+                    if (lines.isNotEmpty() || playerTeams != null) StatsPanel(game, lines, playerTeams)
+                    if (started != null) {
+                        Leaders(game, started)
+                        if (started.recentPlays.isNotEmpty()) RecentPlays(started)
+                    }
                 }
-                val lines = statLines(game, started, box, state.usingLiveData)
-                // Player lines for both teams: live stats, else the box score page.
-                val playerTeams = (started?.boxScore(game.away.school.name, game.home.school.name)
-                    ?.teams?.takeIf { it.size == 2 }
-                    ?: box?.pair(game.away.school.name, game.home.school.name)?.toList())
-                    ?.takeIf { it.any { t -> t.playerGroups.isNotEmpty() } }
-                if (lines.isNotEmpty() || playerTeams != null) StatsPanel(game, lines, playerTeams)
-                if (started != null) {
-                    Leaders(game, started)
-                    if (started.recentPlays.isNotEmpty()) RecentPlays(started)
-                }
+                GameInfo(game) { openExternal(ctx, it) }
             }
-            GameInfo(game) { openExternal(ctx, it) }
         }
     }
 }
