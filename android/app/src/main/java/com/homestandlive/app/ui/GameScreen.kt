@@ -60,16 +60,13 @@ import com.homestandlive.app.data.FCSportsAPI
 import com.homestandlive.app.data.LiveGameStats
 import com.homestandlive.app.data.SampleData
 import com.homestandlive.app.data.SidearmLiveStats
-import com.homestandlive.app.model.Conferences
 import com.homestandlive.app.model.Edition
-import com.homestandlive.app.model.FeedPlatform
 import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.GameStatus
 import com.homestandlive.app.model.GameTeamSide
 import com.homestandlive.app.model.School
 import com.homestandlive.app.model.StatLine
 import kotlinx.coroutines.delay
-import java.net.URI
 
 @Composable
 fun BackBar(title: String, onBack: () -> Unit, castButton: Boolean = false) {
@@ -103,14 +100,17 @@ private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onP
     var box by remember(game.id) { mutableStateOf<BoxScore?>(null) }
     var live by remember(game.id) { mutableStateOf<LiveGameStats?>(null) }
 
+    // The game's box score page (SIDEARM or PrestoSports): once when final,
+    // every minute while the game is on.
     LaunchedEffect(game.id) {
-        val url = game.statsURL
-        if (game.status == GameStatus.FINISHED && url != null &&
-            // SIDEARM box scores only: PrestoSports box scores are web pages.
-            runCatching { URI(url).host }.getOrNull()?.let { h ->
-                Conferences.all.any { it.platform == FeedPlatform.SIDEARM && h.endsWith(it.host) }
-            } == true && url.contains("boxscore")
-        ) box = FCSportsAPI.fetchBoxScore(url)
+        val url = FCSportsAPI.boxScoreURL(game) ?: return@LaunchedEffect
+        while (true) {
+            val status = state.current(game).status
+            if (status == GameStatus.UPCOMING) break
+            FCSportsAPI.fetchBoxScore(url)?.let { box = it }
+            if (status != GameStatus.LIVE) break
+            delay(60_000)
+        }
     }
     // SIDEARM live stats now, then every 20 s while the game is on.
     LaunchedEffect(game.id) {
@@ -143,10 +143,11 @@ private fun GamePage(state: AppState, game: Game, doubleheader: List<Game>?, onP
                     box?.lineRows?.isNotEmpty() == true -> LineScore(box!!)
                 }
                 val lines = statLines(game, started, box, state.usingLiveData)
-                // Box score player lines for both teams (finished SIDEARM games).
-                val playerTeams = box?.let { b ->
-                    listOfNotNull(b.team(game.away.school.name), b.team(game.home.school.name))
-                }?.takeIf { it.size == 2 && it[0] !== it[1] && it.any { t -> t.players.isNotEmpty() } }
+                // Player lines for both teams: live stats, else the box score page.
+                val playerTeams = (started?.boxScore(game.away.school.name, game.home.school.name)
+                    ?.teams?.takeIf { it.size == 2 }
+                    ?: box?.pair(game.away.school.name, game.home.school.name)?.toList())
+                    ?.takeIf { it.any { t -> t.players.isNotEmpty() } }
                 if (lines.isNotEmpty() || playerTeams != null) StatsPanel(game, lines, playerTeams)
                 if (started != null) {
                     Leaders(game, started)

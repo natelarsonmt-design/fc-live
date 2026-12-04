@@ -38,6 +38,9 @@ data class LiveGameStats(
         val periodScores: List<String>,
         val totals: Map<String, String>,
         val leaders: List<Leader>,
+        /** Box-score lines from the feed's player group, SIDEARM column names. */
+        val players: List<BoxScore.PlayerLine> = emptyList(),
+        val playerLabels: List<String> = emptyList(),
     )
 
     data class Leader(val category: String, val player: String, val number: String?, val value: String)
@@ -108,7 +111,9 @@ data class LiveGameStats(
             BoxScore.LineRow(awayName, away.periodScores, away.score?.toString() ?: "–"),
             BoxScore.LineRow(homeName, home.periodScores, home.score?.toString() ?: "–"),
         ),
-        teams = emptyList(),
+        teams = listOf(away to awayName, home to homeName)
+            .filter { (side, _) -> side.players.isNotEmpty() }
+            .map { (side, name) -> BoxScore.TeamTotals(name, emptyList(), emptyMap(), null, side.players, side.playerLabels) },
     )
 
     /** Copies live score + clock onto a game so cards and the hero update. */
@@ -180,12 +185,15 @@ object LiveStatsParser {
                     list.add(LiveGameStats.Leader(category, name, player["UniformNumber"].str, value))
                 }
             }
+            val (playerLabels, players) = players(stats[key]["PlayerGroups"])
             return LiveGameStats.Side(
                 name = cleanName(team["Name"].str.orEmpty()),
                 score = team["Score"].int,
                 periodScores = team["PeriodScores"].arr?.map { it.str.orEmpty() }.orEmpty(),
                 totals = totals,
                 leaders = list,
+                players = players,
+                playerLabels = playerLabels,
             )
         }
 
@@ -221,6 +229,32 @@ object LiveStatsParser {
             )
         }.orEmpty()
         return base.copy(recentPlays = plays)
+    }
+
+    private val playerMeta = setOf("Uni", "Name", "Position", "CurrentlyInGame", "PersonId")
+    private val basketballFields = listOf("Minutes", "Fgam", "Tpam", "Ftma", "OffensiveRebounds",
+        "DefensiveRebounds", "TotalRebounds", "Assists", "Steals", "Blocks", "Turnovers", "PersonalFouls", "Points")
+
+    /** The team's player group (basketball's single "Players" group, or a
+     *  sport's only group); sports split into several groups are left out. */
+    fun players(groups: JsonElement?): Pair<List<String>, List<BoxScore.PlayerLine>> {
+        val none = emptyList<String>() to emptyList<BoxScore.PlayerLine>()
+        val all = groups.obj ?: return none
+        val group = all["Players"]?.takeIf { it.obj != null } ?: all.values.singleOrNull() ?: return none
+        val key = group["Key"].obj ?: return none
+        val basketball = "Fgam" in key
+        val fields = if (basketball) basketballFields.filter { it in key } else key.keys.filter { it !in playerMeta }
+        var labels = emptyList<String>()
+        val players = group["Values"].arr.orEmpty().mapNotNull { row ->
+            val name = row["Name"].str?.trim().orEmpty()
+            if (name.isEmpty() || name.lowercase() == "team") return@mapNotNull null
+            val pairs = fields.map { f -> (if (basketball) f else key[f].str ?: f) to row[f].str.orEmpty().trim() }
+            val line = if (basketball) BoxScore.sidearmColumns(pairs) else pairs
+            if (labels.isEmpty()) labels = line.map { it.first }
+            BoxScore.PlayerLine(row["Uni"].str.orEmpty().trim(), BoxScore.displayName(name),
+                row["Position"].str?.trim() == "*", line.toMap())
+        }
+        return labels to players
     }
 
     /** "#14 Rocky Mountain College" / "No. 4 Montana Tech" → bare school name. */

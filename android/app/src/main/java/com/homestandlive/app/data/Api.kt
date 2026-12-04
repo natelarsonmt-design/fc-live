@@ -2,6 +2,7 @@ package com.homestandlive.app.data
 
 import com.homestandlive.app.model.Conference
 import com.homestandlive.app.model.FeedPlatform
+import com.homestandlive.app.model.Game
 import com.homestandlive.app.model.NewsItem
 import com.homestandlive.app.model.Sport
 import kotlinx.coroutines.Dispatchers
@@ -9,6 +10,7 @@ import kotlinx.coroutines.withContext
 import org.w3c.dom.Element
 import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
 import java.time.Duration
@@ -20,7 +22,12 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /** Plain HTTPS GETs on the IO dispatcher; null on any failure. */
 object Http {
-    suspend fun getText(url: String, noCache: Boolean = false, timeoutMs: Int = 12_000): String? =
+    suspend fun getText(
+        url: String,
+        noCache: Boolean = false,
+        timeoutMs: Int = 12_000,
+        headers: Map<String, String> = emptyMap(),
+    ): String? =
         withContext(Dispatchers.IO) {
             runCatching {
                 val conn = URL(url).openConnection() as HttpURLConnection
@@ -28,6 +35,7 @@ object Http {
                 conn.readTimeout = timeoutMs
                 conn.useCaches = !noCache
                 conn.setRequestProperty("Accept-Encoding", "identity")
+                headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
                 try {
                     if (conn.responseCode != 200) null
                     else conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
@@ -111,7 +119,20 @@ object FCSportsAPI {
 
     suspend fun fetchStreamMap(): StreamMap? = Http.getText(STREAM_MAP, noCache = true)?.let { StreamMap.parse(it) }
 
-    suspend fun fetchBoxScore(url: String): BoxScore? = Http.getText(url)?.let { BoxscoreParser.parse(it) }
+    /** The app names itself when reading box score pages (as the relay does). */
+    const val USER_AGENT = "HomestandLive/1.0 (+https://homestandlive.com; support@homestandlive.com)"
+
+    /** A box score page the app can read: SIDEARM boxscore.aspx (conference or
+     *  school site) or a PrestoSports /boxscores/ page. naiastats.prestosports.com
+     *  answers apps with a browser challenge, so its links are left to the
+     *  Full stats button. */
+    fun boxScoreURL(game: Game): String? = listOfNotNull(game.statsURL, game.liveStatsURL).firstOrNull { url ->
+        val host = runCatching { URI(url).host }.getOrNull()?.lowercase() ?: return@firstOrNull false
+        url.contains("boxscore", ignoreCase = true) && host != "naiastats.prestosports.com"
+    }
+
+    suspend fun fetchBoxScore(url: String): BoxScore? =
+        Http.getText(url, headers = mapOf("User-Agent" to USER_AGENT))?.let { BoxscoreParser.parse(it) }
 }
 
 // MARK: - RSS (PrestoSports news feed)

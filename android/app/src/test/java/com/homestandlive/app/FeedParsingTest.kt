@@ -2,6 +2,7 @@ package com.homestandlive.app
 
 import com.homestandlive.app.data.BoxscoreParser
 import com.homestandlive.app.data.CascadeSample
+import com.homestandlive.app.data.FCSportsAPI
 import com.homestandlive.app.data.FeedGame
 import com.homestandlive.app.data.FeedMapper
 import com.homestandlive.app.data.FeedParser
@@ -152,6 +153,85 @@ class FeedParsingTest {
         assertEquals(listOf("MIN", "PTS", "REB", "A", "FG", "3PT", "FT"), vcsu.playerColumns.take(7))
         assertFalse("GS" in vcsu.playerLabels)
         assertTrue(box.team("Mayville State")!!.players.isNotEmpty())
+    }
+
+    @Test fun boxScorePairsTeamsByPageOrderWhenNamesDiffer() {
+        val box = BoxscoreParser.parse(fixture("boxscore-wbball.html"))!!
+        // Schedule names the page doesn't use: visitor first, as printed.
+        val (away, home) = box.pair("VCSU", "MSU")!!
+        assertEquals("Valley City State", away.name)
+        assertEquals("Mayville State", home.name)
+        // One name matches the home side: the other team is the visitor.
+        val (a2, h2) = box.pair("Vikings", "Valley City State")!!
+        assertEquals("Mayville State", a2.name)
+        assertEquals("Valley City State", h2.name)
+        assertEquals("69", box.statLines("VCSU", "MSU").first { it.label == "Points" }.away)
+    }
+
+    @Test fun parsesPrestoSportsBoxScore() {
+        val box = BoxscoreParser.parse(fixture("presto-boxscore-mbkb.html"))!!
+        assertEquals(listOf("1", "2"), box.periodHeaders)
+        assertEquals(listOf("Lawrence Tech", "Cleary (MI)"), box.lineRows.map { it.name })
+        assertEquals(listOf("45", "40"), box.lineRows[0].periods)
+        assertEquals("68", box.lineRows[1].total)
+
+        // Each team once, though the page prints every table twice.
+        assertEquals(listOf("Lawrence Tech", "Cleary (MI)"), box.teams.map { it.name })
+        val ltu = box.teams[0]
+        assertEquals(12, ltu.players.size)
+        assertEquals(5, ltu.players.count { it.starter })
+        assertEquals(13, box.teams[1].players.size)
+        val lake = ltu.players[0]
+        assertEquals("3", lake.number)
+        assertEquals("Lake McIntosh", lake.name)
+        assertTrue(lake.starter)
+        assertEquals("2-11", lake.values["FG"])
+        assertEquals("1-7", lake.values["ORB-DRB"])
+        assertEquals("6", lake.values["A"])
+        assertEquals("5", lake.values["PTS"])
+        assertFalse(ltu.players.any { it.name == "Team" })
+        assertFalse(ltu.players.last().starter)
+        // Same columns as a SIDEARM box score.
+        assertEquals(listOf("MIN", "PTS", "REB", "A", "FG", "3PT", "FT", "ORB-DRB"), ltu.playerColumns.take(8))
+        assertEquals("Vuk Zarubica — 27 PTS, 8 REB", ltu.topScorer)
+
+        // Team tab from the totals rows.
+        assertEquals("36-71", ltu.values["FG"])
+        assertNull(ltu.values["MIN"])
+        val lines = box.statLines("Lawrence Tech University", "Cleary")
+        assertEquals(listOf("Field Goals", "3-Pointers", "Free Throws", "Off-Def Rebounds", "Rebounds", "Assists"),
+            lines.take(6).map { it.label })
+        assertEquals("85", lines.first { it.label == "Points" }.away)
+        assertEquals("68", lines.first { it.label == "Points" }.home)
+    }
+
+    @Test fun boxScoreLinkSkipsChallengedHostsAndPicksBoxScores() {
+        fun game(stats: String?, live: String?) = Game("g", Sport.MENS_BASKETBALL,
+            GameTeamSide(SampleData.carroll), GameTeamSide(SampleData.montanaTech), fixtureNow, GameStatus.FINISHED,
+            statsURL = stats, liveStatsURL = live)
+        assertEquals("https://whac.net/sports/mbkb/2026-27/boxscores/20261121_1tas.xml",
+            FCSportsAPI.boxScoreURL(game(null, "https://whac.net/sports/mbkb/2026-27/boxscores/20261121_1tas.xml")))
+        assertEquals("https://frontier.fcsports.org/boxscore.aspx?id=1",
+            FCSportsAPI.boxScoreURL(game("https://frontier.fcsports.org/boxscore.aspx?id=1",
+                "http://naiastats.prestosports.com/sports/wbkb/2026-27/boxscores/20261203_jzlk.xml")))
+        assertNull(FCSportsAPI.boxScoreURL(game(null, "http://naiastats.prestosports.com/sports/wbkb/2026-27/boxscores/20261203_jzlk.xml")))
+        assertNull(FCSportsAPI.boxScoreURL(game(null, "https://gobattlinbears.com/sidearmstats/wbball/summary")))
+    }
+
+    @Test fun liveStatsCarryPlayerLines() {
+        val live = LiveStatsParser.parse(fixture("sidearm-mbball-final.json"))!!
+        val home = live.home
+        assertTrue(home.players.isNotEmpty())
+        val first = home.players[0]
+        assertEquals("10", first.number)
+        assertEquals("M. Jourdan", first.name)
+        assertTrue(first.starter)
+        assertEquals("1-6", first.values["FG"])
+        assertEquals("2", first.values["PTS"])
+        assertEquals("1-5", first.values["ORB-DRB"])
+        assertEquals(listOf("MIN", "PTS", "REB", "A", "FG", "3PT", "FT"),
+            live.boxScore("Away", "Home").teams[1].playerColumns.take(7))
+        assertEquals(listOf("Away", "Home"), live.boxScore("Away", "Home").teams.map { it.name })
     }
 
     @Test fun streamMapAppliesSchoolAndGameOverrides() {
