@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		01CABB11824FE6E9E575AEB1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8685A3BFA1E20604AC57B51C /* PrivacyInfo.xcprivacy */; };
 		03DFC0F2D4A160FFE656DCA6 /* FCLiveApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98D3A9BB38A7219B42205A79 /* FCLiveApp.swift */; };
 		060326E37B730B2F37519081 /* CascadeSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BD64E639D2FE84EBC71DDEA /* CascadeSample.swift */; };
 		08195905B9214CE067C36E1E /* FCSportsFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85BBBA4351EEDCE02C171A5E /* FCSportsFeed.swift */; };
@@ -62,6 +63,7 @@
 		F2580F35AF0515BD8AF57287 /* Watch.swift in Sources */ = {isa = PBXBuildFile; fileRef = B764B6F7A58C2AA916BE7E95 /* Watch.swift */; };
 		F7AF4AF7C948BBDD42A58115 /* FavoritesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C51D27D06B08BCA446E844FE /* FavoritesStore.swift */; };
 		FBE7AF3C3B56288522067409 /* DataService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C72583DB373F0918D55FD4E6 /* DataService.swift */; };
+		FC9A7D74C2499522B720265B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8685A3BFA1E20604AC57B51C /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -100,6 +102,7 @@
 		820A4EF3303E4E9CD6275B9B /* LiveStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveStats.swift; sourceTree = "<group>"; };
 		85BBBA4351EEDCE02C171A5E /* FCSportsFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FCSportsFeed.swift; sourceTree = "<group>"; };
 		85BFC3043BC911E8AA3DE6B0 /* HomestandLive.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = HomestandLive.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8685A3BFA1E20604AC57B51C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		8BD64E639D2FE84EBC71DDEA /* CascadeSample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CascadeSample.swift; sourceTree = "<group>"; };
 		9173115D05AE85D7B35E1B5D /* sidearm-mbball-final.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "sidearm-mbball-final.json"; sourceTree = "<group>"; };
 		98D3A9BB38A7219B42205A79 /* FCLiveApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FCLiveApp.swift; sourceTree = "<group>"; };
@@ -162,6 +165,7 @@
 				85BBBA4351EEDCE02C171A5E /* FCSportsFeed.swift */,
 				820A4EF3303E4E9CD6275B9B /* LiveStats.swift */,
 				A3C8099FD46BF9CABC925463 /* Models.swift */,
+				8685A3BFA1E20604AC57B51C /* PrivacyInfo.xcprivacy */,
 				62C4334518F2EA147F613BA8 /* SampleData.swift */,
 				A7B94131229964E50A8D74BF /* Theme.swift */,
 			);
@@ -369,6 +373,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A3AED218780F165084C33CF7 /* Assets.xcassets in Resources */,
+				01CABB11824FE6E9E575AEB1 /* PrivacyInfo.xcprivacy in Resources */,
 				76A1D5899F9C835529104485 /* boom.m4a in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -378,6 +383,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BD4673716299AF29CFD54A08 /* Assets.xcassets in Resources */,
+				FC9A7D74C2499522B720265B /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -470,7 +476,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.homestandlive.app;
 				PRODUCT_NAME = HomestandLive;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -616,7 +622,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.homestandlive.app;
 				PRODUCT_NAME = HomestandLive;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
